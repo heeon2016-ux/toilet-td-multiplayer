@@ -1,0 +1,3172 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>토타디 2D 픽셀</title>
+<style>
+:root {
+  --bg: #11141e;
+  --panel: #1b2130;
+  --panel-hi: #29334a;
+  --line: #080a0f;
+  --border-light: #4a597c;
+  --text: #f4f7ff;
+  --muted: #9eb0d1;
+  --gold: #ffd43b;
+  --cash: #4dff88;
+  --hp: #ff4d6d;
+  --cyan: #38d9ff;
+  --energy: #ff9f2e;
+  --font: 'Galmuri11', 'Press Start 2P', 'Pretendard', monospace;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html, body {
+  margin: 0; padding: 0;
+  width: 100%; height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  image-rendering: pixelated;
+  touch-action: manipulation;
+}
+
+#app {
+  position: relative;
+  width: 100%; height: 100%;
+  display: flex; flex-direction: column;
+  background: var(--bg);
+}
+#app.in-menu .hud-top,
+#app.in-menu .dock,
+#app.in-menu .board-wrap {
+  visibility: hidden;
+}
+.coin-ico {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3a1, #ffd43b 48%, #d98200 100%);
+  border: 2px solid #090b10; color: #5c3300;
+  font-size: 9px; font-weight: 900; line-height: 1;
+  text-shadow: none; flex-shrink: 0; vertical-align: middle;
+}
+
+.px-box {
+  background: var(--panel);
+  border: 3px solid var(--line);
+  box-shadow: inset 2px 2px 0 var(--border-light), inset -2px -2px 0 #0e121c, 0 4px 0 var(--line);
+}
+.px-btn {
+  font-family: var(--font);
+  color: var(--text);
+  background: var(--panel-hi);
+  border: 3px solid var(--line);
+  box-shadow: inset 2px 2px 0 rgba(255,255,255,0.22), inset -2px -2px 0 rgba(0,0,0,0.35), 0 3px 0 var(--line);
+  cursor: pointer;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.px-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 2px 2px 0 rgba(0,0,0,0.3), 0 1px 0 var(--line); }
+.px-btn:disabled { filter: grayscale(0.72) brightness(0.68); cursor: default; }
+.px-btn.green  { background: #1e9e52; }
+.px-btn.blue   { background: #1a78c2; }
+.px-btn.gold   { background: #e09f00; color: #111; }
+.px-btn.red    { background: #c92a49; }
+.px-btn.orange { background: #d95e00; color: #fff; }
+.px-btn.purple { background: #7b3fc4; }
+
+.hud-top {
+  flex: 0 0 auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 6px) 8px 6px;
+  background: #141926;
+  border-bottom: 3px solid var(--line);
+  display: flex; flex-direction: column; gap: 5px; z-index: 20;
+}
+.hud-row { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+.stat-chip {
+  background: #0c0f17; border: 2px solid var(--border-light);
+  padding: 4px 7px; font-size: 11px;
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+}
+.stat-chip.hp { color: var(--hp); }
+.stat-chip.wave { color: var(--cyan); }
+.stat-chip.timer { color: #fef08a; border-color: rgba(250,204,21,0.55); }
+.stat-chip.timer.danger { color: #ff6b6b; border-color: #ef4444; animation: timerPulse 0.6s infinite alternate; }
+@keyframes timerPulse { from { transform: scale(1); } to { transform: scale(1.06); } }
+
+.boss-bar-overlay {
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+  width: min(86%, 340px); z-index: 12;
+  background: rgba(9, 11, 18, 0.88);
+  border: 2.5px solid #ffd43b;
+  border-radius: 10px; padding: 4px 8px;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.6), 0 0 12px rgba(250,204,21,0.35);
+  pointer-events: none;
+}
+.boss-bar-overlay.hidden { display: none; }
+.boss-bar-head {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 10px; font-weight: 900; color: #ffe066; margin-bottom: 3px;
+  text-shadow: 0 1px 0 #000;
+}
+.boss-bar-track {
+  width: 100%; height: 9px; background: #1f2937; border-radius: 6px; overflow: hidden;
+  border: 1.5px solid #090b10;
+}
+.boss-bar-fill {
+  height: 100%; width: 100%;
+  background: linear-gradient(90deg, #dc2626, #f97316, #facc15);
+  transition: width 0.1s linear;
+}
+.stat-chip.coin { color: var(--gold); }
+.stat-chip.energy { color: var(--energy); }
+.mini-btn { min-width: 40px; height: 32px; padding: 2px 7px; font-size: 11px; }
+.mini-btn.active { background: #e09f00; color: #111; }
+
+.energy-bar-wrap {
+  width: 100%; height: 8px;
+  background: #090b10; border: 2px solid #2b354d;
+  overflow: hidden;
+}
+.energy-bar-fill {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, #ff7b00, #ffd43b);
+  transition: width 0.08s linear;
+}
+
+.board-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 210px;
+  width: 100%;
+  display: flex; align-items: center; justify-content: center;
+  background: #0b0e16;
+  overflow: hidden;
+}
+#gameCanvas {
+  display: block; max-width: 100%; max-height: 100%;
+  image-rendering: pixelated;
+}
+.toast {
+  position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+  background: #090b10; border: 3px solid var(--gold); color: var(--gold);
+  padding: 6px 14px; font-size: 12px; white-space: nowrap;
+  pointer-events: none; opacity: 0; transition: opacity 0.16s ease; z-index: 25;
+}
+.toast.show { opacity: 1; }
+.toast.danger { border-color: var(--hp); color: #ff8fa3; }
+
+.dock {
+  flex: 0 0 auto;
+  background: #141926;
+  border-top: 3px solid var(--line);
+  padding: 7px 8px calc(env(safe-area-inset-bottom, 0px) + 10px);
+  z-index: 20;
+}
+.dock-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 680px;
+  width: 100%;
+  margin: 0 auto;
+}
+.rev-btn {
+  position: relative;
+  height: 74px;
+  background: #251d2d;
+  border: 3px solid var(--line);
+  box-shadow: inset 2px 2px 0 rgba(255,255,255,0.16), 0 3px 0 var(--line);
+  color: var(--text);
+  font-family: var(--font);
+  padding: 3px 2px 6px;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  cursor: pointer; overflow: hidden;
+  touch-action: manipulation;
+  transition: transform 0.05s, filter 0.08s;
+}
+.rev-btn.boss { background: #3b2214; border-color: var(--gold); }
+.rev-btn:active:not(:disabled) { transform: translateY(2px) scale(0.97); }
+.rev-btn.locked-look { filter: brightness(0.58) saturate(0.65); }
+.rev-btn canvas { width: 32px; height: 36px; image-rendering: pixelated; pointer-events: none; }
+.slot-name { font-size: 9px; line-height: 1; white-space: nowrap; pointer-events: none; }
+.slot-cost { font-size: 10px; color: #ffae42; line-height: 1; pointer-events: none; }
+.slot-lv {
+  position: absolute; top: 2px; left: 3px;
+  font-size: 8px; color: #ffd43b; background: rgba(0,0,0,0.65); padding: 1px 3px; pointer-events: none;
+}
+.rev-cd-bar { position: absolute; left: 0; bottom: 0; height: 4px; background: #ffae42; width: 0%; pointer-events: none; }
+.rev-cd-mask { position: absolute; inset: 0; background: rgba(9,11,18,0.52); transform-origin: bottom; transform: scaleY(0); pointer-events: none; }
+
+.overlay {
+  position: absolute; inset: 0; z-index: 40;
+  background: rgba(12, 18, 34, 0.78);
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 10px calc(env(safe-area-inset-bottom, 0px) + 12px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+#menuOverlay {
+  background:
+    radial-gradient(rgba(255,255,255,0.22) 2px, transparent 2px) 0 0 / 26px 26px,
+    linear-gradient(180deg, #1b98ff 0%, #37c6ff 56%, #7be8ff 72%, #47c95c 72%, #2b9e3f 100%);
+}
+.overlay.hidden { display: none; }
+.sheet {
+  position: relative;
+  width: 100%; max-width: 500px; max-height: 94%;
+  padding: 14px; display: flex; flex-direction: column; gap: 10px;
+  overflow-y: auto; min-width: 0;
+  border-radius: 16px;
+}
+/* Roblox TTD Sky-Blue Glossy Panel */
+.ttd-panel {
+  background: linear-gradient(180deg, #38c6ff 0%, #19a0f5 55%, #0e7bd6 100%);
+  border: 4px solid #092642;
+  box-shadow: inset 0 4px 0 rgba(255,255,255,0.45), 0 8px 0 rgba(0,0,0,0.4);
+  border-radius: 18px;
+}
+.ttd-title {
+  margin: 0; text-align: center;
+  font-size: clamp(22px, 6.2vw, 28px);
+  color: #fff;
+  text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 4px 0 #000;
+}
+.ttd-close {
+  position: absolute; top: 10px; right: 10px;
+  width: 34px; height: 34px; border-radius: 8px;
+  background: linear-gradient(180deg, #ff5964, #d91c2c);
+  border: 3px solid #090b10; color: #fff; font-weight: 900; font-size: 16px;
+  cursor: pointer; box-shadow: 0 3px 0 #090b10;
+  display: flex; align-items: center; justify-content: center;
+}
+.ttd-close:active { transform: translateY(2px); }
+.admin-fab {
+  position: absolute; top: 10px; left: 10px;
+  width: 32px; height: 32px; border-radius: 8px;
+  background: rgba(15, 23, 42, 0.72); border: 2px solid #94a3b8;
+  color: #fff; font-size: 14px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.admin-fab:active { transform: scale(0.92); }
+.id-chip {
+  position: absolute; top: 10px; right: 10px;
+  height: 30px; padding: 0 10px; border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78); border: 2px solid #ffd43b;
+  color: #fff; font-family: var(--font); font-size: 10px;
+  cursor: pointer; display: flex; align-items: center; gap: 4px;
+  max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.party-member {
+  display: flex; align-items: center; justify-content: space-between;
+  background: rgba(0,0,0,0.28); border: 2px solid #092642; border-radius: 10px;
+  padding: 6px 10px; font-size: 11px; color: #fff; text-shadow: 1px 1px 0 #000;
+}
+.party-code-box {
+  background: #0c1b2e; border: 3px dashed #ffd43b; border-radius: 12px;
+  padding: 8px; text-align: center; font-size: 18px; color: #ffd43b; letter-spacing: 3px;
+}
+.admin-panel {
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  border: 4px solid #f59e0b; border-radius: 18px;
+  box-shadow: 0 8px 0 rgba(0,0,0,0.55);
+}
+.admin-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.admin-input {
+  flex: 1; min-width: 0; height: 36px; border-radius: 8px;
+  border: 2px solid #475569; background: #090e1a; color: #fff;
+  font-family: var(--font); font-size: 13px; padding: 0 10px;
+}
+
+.logo-area { text-align: center; }
+.logo-showcase { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 6px; }
+.logo-showcase canvas {
+  width: 48px; height: 56px; image-rendering: pixelated;
+  background: rgba(255,255,255,0.22); border: 3px solid #090b10; border-radius: 12px; padding: 2px;
+}
+.logo-sub { margin-top: 2px; font-size: 11px; color: #fff; text-shadow: 1px 1px 0 #000; }
+
+/* Roblox TTD Rainbow Square Action Buttons */
+.ttd-nav-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.ttd-sq-btn {
+  flex: 1; padding: 8px 6px; border-radius: 12px;
+  border: 3px solid #090b10; color: #fff; font-family: var(--font); font-size: 12px; font-weight: 700;
+  text-shadow: -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000;
+  box-shadow: inset 0 3px 0 rgba(255,255,255,0.45), 0 4px 0 #090b10;
+  cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px;
+}
+.ttd-sq-btn:active { transform: translateY(2px); }
+.ttd-sq-btn.lime { background: linear-gradient(180deg, #5ef556, #24bd22); }
+.ttd-sq-btn.gold { background: linear-gradient(180deg, #ffe24d, #f0a500); }
+.ttd-sq-btn.pink { background: linear-gradient(180deg, #ff5df0, #b625d6); }
+.ttd-coin-pill {
+  background: #0c1b2e; border: 3px solid #ffd43b; border-radius: 999px;
+  padding: 5px 12px; color: #ffd43b; font-size: 13px; white-space: nowrap;
+  text-shadow: 1px 1px 0 #000;
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.inv-deck-bar {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px;
+  background: rgba(0,0,0,0.24); border: 2px solid #092642; border-radius: 12px; padding: 6px;
+}
+.inv-slot {
+  aspect-ratio: 1 / 1.1; border-radius: 8px; border: 2px dashed rgba(255,255,255,0.45);
+  background: rgba(255,255,255,0.1); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; padding: 2px; gap: 1px;
+}
+.inv-slot.filled { border-style: solid; border-color: #ffd43b; background: rgba(255,255,255,0.22); }
+.inv-slot canvas { width: 24px; height: 28px; image-rendering: pixelated; }
+.inv-stat { font-size: 8.5px; color: #e2f6ff; text-shadow: 1px 1px 0 #000; text-align: center; line-height: 1.25; }
+.inv-toggle { width: 100%; height: 28px; font-size: 9.5px; border-radius: 8px; }
+.inv-toggle.eq { background: linear-gradient(180deg, #5ef556, #24bd22); color: #fff; text-shadow: 1px 1px 0 #000; }
+
+/* Roblox TTD Vertical Gradient Difficulty Cards */
+.map-list {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+}
+.map-card {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: 10px 6px 8px; border-radius: 14px;
+  border: 4px solid #090b10; color: #fff; font-family: var(--font);
+  cursor: pointer; text-align: center; min-height: 152px;
+  box-shadow: inset 0 4px 0 rgba(255,255,255,0.45), 0 5px 0 #090b10;
+  transition: transform 0.1s;
+}
+.map-card.easy    { background: linear-gradient(180deg, #6bf067 0%, #2ec44d 100%); }
+.map-card.med     { background: linear-gradient(180deg, #ffeb61 0%, #f5a623 100%); }
+.map-card.hard    { background: linear-gradient(180deg, #ff7078 0%, #e0314b 100%); }
+.map-card.insane  { background: linear-gradient(180deg, #ef4444 0%, #7f1d1d 55%, #18080b 100%); border-color: #ffd43b; }
+.map-card.endless { background: linear-gradient(180deg, #c084fc 0%, #7c3aed 55%, #3b0764 100%); }
+.idx-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px;
+  max-height: 360px; overflow-y: auto; padding: 4px 2px;
+}
+.idx-card {
+  display: flex; align-items: center; gap: 7px;
+  background: rgba(15, 23, 42, 0.72); border: 2px solid #092642; border-radius: 12px;
+  padding: 6px;
+}
+.idx-card canvas {
+  width: 40px; height: 46px; flex-shrink: 0; image-rendering: pixelated;
+  background: rgba(255,255,255,0.12); border-radius: 8px; border: 2px solid #090b10;
+}
+.idx-info { min-width: 0; font-size: 9px; line-height: 1.38; color: #e2f6ff; text-shadow: 1px 1px 0 #000; }
+.idx-title { font-size: 10.5px; color: #ffd43b; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.map-card.selected { border-color: #fff; box-shadow: 0 0 0 3px #090b10, 0 0 18px rgba(255,255,255,0.8); transform: translateY(-3px); }
+.map-card canvas { width: 42px; height: 48px; image-rendering: pixelated; }
+.map-name {
+  font-size: 14px; font-weight: 900; color: #fff;
+  text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000;
+}
+.map-meta { font-size: 9px; color: #fff; text-shadow: 1px 1px 0 #000; }
+.map-reward-box {
+  width: 100%; background: rgba(0,0,0,0.28); border: 2px solid rgba(0,0,0,0.45);
+  border-radius: 10px; padding: 5px 4px; font-size: 10px; color: #fff;
+  text-shadow: 1px 1px 0 #000;
+}
+
+/* Roblox TTD Circular Rarity Inventory/Lab Cards */
+.lab-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+  max-height: 280px; overflow-y: auto; padding: 4px 2px;
+}
+.lab-circle-card {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  background: rgba(255,255,255,0.16); border: 2px solid #092642; border-radius: 12px; padding: 7px 4px;
+}
+.rarity-ring {
+  position: relative; width: 54px; height: 54px; border-radius: 50%;
+  border: 3px solid #090b10; display: flex; align-items: center; justify-content: center;
+  box-shadow: inset 0 3px 0 rgba(255,255,255,0.4);
+}
+.rarity-ring.basic   { background: radial-gradient(circle at 35% 30%, #e2e8f0, #94a3b8); }
+.rarity-ring.glasses { background: radial-gradient(circle at 35% 30%, #86efac, #22c55e); }
+.rarity-ring.fast    { background: radial-gradient(circle at 35% 30%, #7dd3fc, #0ea5e9); }
+.rarity-ring.bucket  { background: radial-gradient(circle at 35% 30%, #c084fc, #7e22ce); }
+.rarity-ring.mutant  { background: radial-gradient(circle at 35% 30%, #fde047, #ca8a04); }
+.rarity-ring.gman    { background: radial-gradient(circle at 35% 30%, #ff8a8a, #dc2626); }
+.rarity-ring.gman2   { background: radial-gradient(circle at 35% 30%, #fda4af, #e11d48 55%, #881337); box-shadow: 0 0 8px rgba(244,63,94,0.8); }
+.rarity-ring.gman3   { background: radial-gradient(circle at 35% 30%, #fef08a, #f97316 52%, #b91c1c); box-shadow: 0 0 12px rgba(251,146,60,0.95); }
+.rarity-ring.itspk   { background: radial-gradient(circle at 35% 30%, #fde047, #ef4444 48%, #1e1b4b); box-shadow: 0 0 12px rgba(250,204,21,0.95); }
+.lab-circle-card.locked-card { opacity: 0.56; filter: grayscale(0.75); }
+.gacha-card.godly { background: linear-gradient(135deg, #ff2e63, #ff9f1c, #ffe600); box-shadow: 0 0 16px rgba(255,212,59,0.95); border-color: #fff; }
+.rate-pill.r-godly { background: linear-gradient(90deg, #ff2e63, #ff9f1c); }
+.rarity-ring.chainsaw { background: radial-gradient(circle at 35% 30%, #d8b4fe, #9333ea); }
+.rarity-ring.police   { background: radial-gradient(circle at 35% 30%, #93c5fd, #1d4ed8 60%, #ef4444); }
+.rarity-ring.astro    { background: radial-gradient(circle at 35% 30%, #fed7aa, #ea580c 58%, #431407); box-shadow: 0 0 8px rgba(249,115,22,0.85); }
+.rarity-ring.scimech  { background: radial-gradient(circle at 35% 30%, #fbcfe8, #db2777 55%, #4c1d95); box-shadow: 0 0 10px rgba(219,39,119,0.9); }
+.rarity-ring.gman4    { background: radial-gradient(circle at 35% 30%, #fef9c3, #f59e0b 45%, #dc2626); box-shadow: 0 0 14px rgba(250,204,21,0.95); }
+.rarity-ring.iutsm    { background: radial-gradient(circle at 35% 30%, #fff59d, #facc15 45%, #0ea5e9); box-shadow: 0 0 14px rgba(56,232,255,0.95); }
+.gacha-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.gacha-tab {
+  height: 36px; border-radius: 10px; border: 3px solid #090b10;
+  background: rgba(0,0,0,0.28); color: #fff; font-family: var(--font); font-size: 11px;
+  cursor: pointer; text-shadow: 1px 1px 0 #000;
+}
+.gacha-tab.active { background: linear-gradient(180deg, #ffe24d, #f0a500); color: #fff; box-shadow: inset 0 2px 0 rgba(255,255,255,0.45); }
+.gacha-tab.prem.active { background: linear-gradient(180deg, #e879f9, #9333ea); }
+.ttd-prem-btn {
+  width: 100%; height: 50px; border-radius: 12px;
+  background: linear-gradient(180deg, #e879f9, #9333ea);
+  border: 3px solid #090b10; color: #fff; font-family: var(--font); font-size: 13px; font-weight: 900;
+  text-shadow: -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000;
+  box-shadow: inset 0 3px 0 rgba(255,255,255,0.45), 0 4px 0 #090b10;
+  cursor: pointer;
+}
+.ttd-prem-btn:active { transform: translateY(2px); }
+.rarity-ring canvas  { width: 38px; height: 42px; image-rendering: pixelated; }
+.ring-check {
+  position: absolute; top: -4px; right: -4px;
+  background: #22c55e; border: 2px solid #090b10; border-radius: 50%;
+  width: 18px; height: 18px; font-size: 9px; color: #fff;
+  display: flex; align-items: center; justify-content: center;
+}
+.lab-name { font-size: 9.5px; color: #fff; text-shadow: 1px 1px 0 #000; text-align: center; }
+.lab-buy { width: 100%; height: 30px; font-size: 10px; border-radius: 8px; }
+
+/* Roblox TTD Summon Split Layout (Left Rates + Right Green Buttons) */
+.summon-layout { display: grid; grid-template-columns: 148px 1fr; gap: 10px; align-items: start; }
+.rate-col { display: flex; flex-direction: column; gap: 5px; }
+.rate-pill {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 5px 8px; border-radius: 9px; border: 3px solid #090b10;
+  font-size: 9.5px; color: #fff;
+  text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+}
+.rate-pill.r-common { background: #cbd5e1; color: #fff; }
+.rate-pill.r-uncommon { background: #4ade80; }
+.rate-pill.r-rare { background: #38bdf8; }
+.rate-pill.r-epic { background: #c084fc; }
+.rate-pill.r-legend { background: #facc15; }
+.rate-pill.r-mythic { background: #f43f5e; }
+.summon-right { display: flex; flex-direction: column; gap: 8px; }
+.ttd-green-btn {
+  width: 100%; height: 46px; border-radius: 12px;
+  background: linear-gradient(180deg, #6bf558, #28bd22);
+  border: 3px solid #090b10; color: #fff; font-family: var(--font); font-size: 14px; font-weight: 900;
+  text-shadow: -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000;
+  box-shadow: inset 0 3px 0 rgba(255,255,255,0.45), 0 4px 0 #090b10;
+  cursor: pointer;
+}
+.ttd-green-btn:active { transform: translateY(2px); }
+
+.gacha-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 6px; min-height: 112px; max-height: 165px; overflow-y: auto; background: rgba(0,0,0,0.2); border-radius: 12px; padding: 6px; border: 2px solid #092642; }
+.gacha-card {
+  background: rgba(255,255,255,0.2); border: 2px solid #090b10; border-radius: 10px; padding: 4px 2px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center;
+  animation: popIn 0.24s cubic-bezier(.2,.9,.3,1.2) both; color: #fff; text-shadow: 1px 1px 0 #000;
+}
+.gacha-card.rare { background: #0ea5e9; }
+.gacha-card.epic { background: #9333ea; }
+.gacha-card.legend { background: #eab308; box-shadow: 0 0 12px rgba(255,212,59,0.85); }
+.gacha-card canvas { width: 30px; height: 34px; image-rendering: pixelated; }
+.gacha-tag { font-size: 7.5px; padding: 1px 4px; background: rgba(0,0,0,0.5); border-radius: 4px; }
+@keyframes popIn { from { transform: scale(0.4) translateY(10px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
+</style>
+<script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+<div id="app" class="in-menu">
+  <div class="hud-top">
+    <div class="hud-row">
+      <div style="display:flex;gap:5px;align-items:center;">
+        <button class="px-btn mini-btn" id="btnHome">메뉴</button>
+        <button class="px-btn mini-btn" id="btnOpenAdminHud" title="관리자">🛡️</button>
+        <div class="stat-chip wave" id="hudUnits">병력 0</div>
+        <div class="stat-chip hp" id="hudBaseHp">기지 320</div>
+      </div>
+      <div style="display:flex;gap:5px;align-items:center;">
+        <div class="stat-chip energy" id="hudEnergy">⚡ 140/420</div>
+        <div class="stat-chip coin" id="hudCoins"><span class="coin-ico">C</span> 60</div>
+      </div>
+    </div>
+    <div class="energy-bar-wrap"><div class="energy-bar-fill" id="energyBarFill"></div></div>
+    <div class="hud-row">
+      <div style="display:flex;gap:5px;align-items:center;">
+        <button class="px-btn mini-btn orange" id="btnEnergyUpg">⚡충전↑ 100</button>
+        <div class="stat-chip timer" id="hudTimer">⏳ 2:00</div>
+        <div class="stat-chip" id="hudTowers" style="color:var(--muted)">연합 7기</div>
+      </div>
+      <div style="display:flex;gap:5px;align-items:center;">
+        <button class="px-btn mini-btn" id="btnSpeed">1x</button>
+        <button class="px-btn mini-btn" id="btnMute">🔊</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="board-wrap" id="boardWrap">
+    <div class="boss-bar-overlay hidden" id="bossBar">
+      <div class="boss-bar-head"><span id="bossBarName">👑 BOSS</span><span id="bossBarHp">0 / 0</span></div>
+      <div class="boss-bar-track"><div class="boss-bar-fill" id="bossBarFill"></div></div>
+    </div>
+    <canvas id="gameCanvas" width="480" height="360"></canvas>
+    <div class="toast" id="toast">토일렛을 눌러 기지를 부수세요!</div>
+  </div>
+
+  <div class="dock">
+    <div class="dock-grid" id="dockGrid"></div>
+  </div>
+
+  <div class="overlay" id="menuOverlay">
+    <div class="sheet ttd-panel" style="max-width:420px;">
+      <button class="admin-fab" id="btnOpenAdmin" title="관리자 패널">🛡️</button>
+      <button class="id-chip" id="btnIdChip" title="아이디·파티">👤 미설정</button>
+      <div class="logo-area">
+        <div class="logo-showcase">
+          <canvas id="logoToil" width="32" height="38"></canvas>
+          <canvas id="logoCam" width="32" height="38"></canvas>
+          <canvas id="logoSpk" width="32" height="38"></canvas>
+          <canvas id="logoTv" width="32" height="38"></canvas>
+        </div>
+        <h1 class="ttd-title">토타디 리버스</h1>
+        <div class="logo-sub">로비에서 유닛을 뽑고 강화해 돌파하세요!</div>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;">
+        <div class="ttd-coin-pill" id="menuCoins"><span class="coin-ico">C</span> 60</div>
+        <button class="ttd-sq-btn gold" id="btnBuySpeed3" style="flex:0 0 auto;padding:6px 12px;font-size:11.5px;border-radius:999px;">⚡ 3배속 (1000C)</button>
+      </div>
+
+      <div class="ttd-nav-row" style="gap:5px;">
+        <button class="ttd-sq-btn gold" id="btnOpenGacha" style="height:48px;font-size:11.5px;padding:6px 4px;">🎲 소환</button>
+        <button class="ttd-sq-btn pink" id="btnOpenInv" style="height:48px;font-size:11.5px;padding:6px 4px;">🎒 인벤</button>
+        <button class="ttd-sq-btn lime" id="btnOpenLab" style="height:48px;font-size:11.5px;padding:6px 4px;">🧪 강화</button>
+        <button class="ttd-sq-btn" id="btnOpenParty" style="height:48px;font-size:11.5px;padding:6px 4px;background:linear-gradient(180deg,#60a5fa,#2563eb);">👥 파티</button>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 2fr;gap:8px;">
+        <button class="ttd-sq-btn" id="btnOpenIndex" style="height:56px;font-size:13px;background:linear-gradient(180deg,#a78bfa,#6d28d9);">📖 도감</button>
+        <button class="ttd-green-btn" id="btnOpenMode" style="height:56px;font-size:18px;">▶ 플레이</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="indexOverlay">
+    <div class="sheet ttd-panel" style="max-width:480px;">
+      <button class="ttd-close" id="btnCloseIndex">✕</button>
+      <h2 class="ttd-title">📖 도감 (인덱스)</h2>
+      <div class="gacha-tabs">
+        <button class="gacha-tab active" id="tabIdxToilet">🚽 토일렛 (15종)</button>
+        <button class="gacha-tab prem" id="tabIdxAlly">📷 연합군 (14종)</button>
+      </div>
+      <div class="idx-grid" id="idxList"></div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="invOverlay">
+    <div class="sheet ttd-panel">
+      <button class="ttd-close" id="btnCloseInv">✕</button>
+      <h2 class="ttd-title">인벤토리</h2>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+        <div style="font-size:10px;color:#fff;text-shadow:1px 1px 0 #000" id="invCountText">장착 덱 6/6</div>
+        <div class="ttd-coin-pill" id="invCoins"><span class="coin-ico">C</span> 60</div>
+      </div>
+      <div class="inv-deck-bar" id="invDeckBar"></div>
+      <div class="lab-grid" id="invList"></div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="modeOverlay">
+    <div class="sheet ttd-panel">
+      <button class="ttd-close" id="btnCloseMode">✕</button>
+      <h2 class="ttd-title">난이도 선택</h2>
+      <div class="map-list" id="mapList"></div>
+      <button class="ttd-green-btn" id="btnPlay" style="height:50px;font-size:16px;">돌파 시작! 🚽</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="labOverlay">
+    <div class="sheet ttd-panel">
+      <button class="ttd-close" id="btnCloseLab">✕</button>
+      <h2 class="ttd-title">유닛 강화소</h2>
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <div style="font-size:10px;color:#fff;text-shadow:1px 1px 0 #000">레벨업마다 HP +22%, DMG +18%</div>
+        <div class="ttd-coin-pill" id="labCoins"><span class="coin-ico">C</span> 60</div>
+      </div>
+      <div class="lab-grid" id="labList"></div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="gachaOverlay">
+    <div class="sheet ttd-panel">
+      <button class="ttd-close" id="btnCloseGacha">✕</button>
+      <h2 class="ttd-title">소환</h2>
+      <div class="gacha-tabs">
+        <button class="gacha-tab active" id="tabNormalGacha">🎲 일반 뽑기</button>
+        <button class="gacha-tab prem" id="tabPremGacha">💎 고급 뽑기</button>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <div style="font-size:9.5px;color:#fff;text-shadow:1px 1px 0 #000" id="gachaSubText">기본 소환 (1회 100C)</div>
+        <div class="ttd-coin-pill" id="gachaCoins"><span class="coin-ico">C</span> 60</div>
+      </div>
+      <div class="summon-layout">
+        <div class="rate-col" id="normalRatesCol">
+          <div class="rate-pill r-common"><span>기본 토일렛</span><span>48%</span></div>
+          <div class="rate-pill r-uncommon"><span>선글라스</span><span>22%</span></div>
+          <div class="rate-pill r-rare"><span>제트팩 고속</span><span>15%</span></div>
+          <div class="rate-pill r-epic"><span>양동이 탱커</span><span>8.5%</span></div>
+          <div class="rate-pill r-legend"><span>뮤턴트</span><span>4.5%</span></div>
+          <div class="rate-pill r-mythic"><span>G-토일렛</span><span>1.3%</span></div>
+          <div class="rate-pill r-mythic" style="background:#e11d48"><span>쥐맨 2.0</span><span>0.5%</span></div>
+          <div class="rate-pill r-godly"><span>쥐맨 3.0</span><span>0.1%</span></div>
+          <div class="rate-pill r-godly"><span>감염 타이탄SPK</span><span>0.1%</span></div>
+        </div>
+        <div class="rate-col" id="premRatesCol" style="display:none;">
+          <div class="rate-pill r-epic"><span>전기톱 토일렛</span><span>40%</span></div>
+          <div class="rate-pill r-rare" style="background:#2563eb"><span>경찰 토일렛</span><span>30%</span></div>
+          <div class="rate-pill r-legend" style="background:#ea580c"><span>디테이너 아스트로</span><span>18%</span></div>
+          <div class="rate-pill r-mythic" style="background:#db2777"><span>과학자 메카</span><span>8%</span></div>
+          <div class="rate-pill r-godly"><span>쥐맨 4.0</span><span>4%</span></div>
+        </div>
+        <div class="summon-right">
+          <div class="gacha-grid" id="gachaResult">
+            <div style="grid-column:1/-1;text-align:center;color:#fff;text-shadow:1px 1px 0 #000;padding:24px 4px;font-size:10px">버튼을 눌러<br>소환해 보세요!</div>
+          </div>
+          <button class="ttd-green-btn" id="btnRoll1">1 소환 (100C)</button>
+          <button class="ttd-green-btn" id="btnRoll5">5 소환 (450C)</button>
+          <button class="ttd-prem-btn" id="btnRollPrem" style="display:none;">💎 1 고급 소환 (500C)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="idOverlay" style="z-index:60;">
+    <div class="sheet ttd-panel" style="max-width:360px;">
+      <h2 class="ttd-title">아이디 설정</h2>
+      <div style="font-size:11px;color:#fff;text-shadow:1px 1px 0 #000;text-align:center;">파티에서 쓸 닉네임(아이디)을 정해 주세요!</div>
+      <input class="admin-input" id="idSetupInput" type="text" maxlength="12" autocomplete="off" placeholder="예: 온투, 스키비디킹" style="height:42px;font-size:14px;text-align:center;">
+      <div id="idSetupErr" style="font-size:10px;color:#ffea00;text-shadow:1px 1px 0 #000;text-align:center;min-height:14px;"></div>
+      <button class="ttd-green-btn" id="btnIdSave" style="height:48px;font-size:16px;">시작하기! 🚽</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="partyOverlay">
+    <div class="sheet ttd-panel" style="max-width:400px;">
+      <button class="ttd-close" id="btnCloseParty">✕</button>
+      <h2 class="ttd-title">👥 파티</h2>
+      <div style="display:flex;align-items:center;justify-content:space-between;background:rgba(0,0,0,0.22);border:2px solid #092642;border-radius:10px;padding:6px 10px;">
+        <div style="font-size:11px;color:#fff;text-shadow:1px 1px 0 #000;">내 아이디: <b id="partyMyId">-</b></div>
+        <button class="px-btn gold" id="btnEditMyId" style="height:28px;font-size:10px;">변경</button>
+      </div>
+
+      <div id="partyNoneBox" style="display:flex;flex-direction:column;gap:8px;">
+        <button class="ttd-green-btn" id="btnPartyCreate" style="height:44px;font-size:14px;">➕ 파티 만들기</button>
+        <div style="display:flex;gap:6px;">
+          <input class="admin-input" id="partyJoinInput" type="text" inputmode="numeric" maxlength="4" placeholder="파티 코드 4자리" style="height:38px;text-align:center;letter-spacing:2px;">
+          <button class="px-btn blue" id="btnPartyJoin" style="height:38px;font-size:11px;white-space:nowrap;">참가</button>
+        </div>
+        <div style="font-size:9.5px;color:#e0f2fe;text-shadow:1px 1px 0 #000;text-align:center;line-height:1.4;">
+          오른쪽 위 <b>⋯ → 공유(초대)</b>로 친구를 초대하면<br>출시 안 해도 같은 앱을 같이 열 수 있어요!
+        </div>
+      </div>
+
+      <div id="partyRoomBox" style="display:none;flex-direction:column;gap:8px;">
+        <div style="font-size:10px;color:#fff;text-shadow:1px 1px 0 #000;text-align:center;">파티 코드 (친구에게 알려 주세요)</div>
+        <div class="party-code-box" id="partyCodeText">0000</div>
+        <div id="partyMemberList" style="display:flex;flex-direction:column;gap:5px;"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <button class="px-btn red" id="btnPartyLeave" style="height:38px;">파티 나가기</button>
+          <button class="px-btn green" id="btnPartyPlay" style="height:38px;">함께 플레이 ▶</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="adminOverlay">
+    <div class="sheet admin-panel" style="max-width:400px;">
+      <button class="ttd-close" id="btnCloseAdmin">✕</button>
+      <h2 class="ttd-title" style="color:#ffd43b;">🛡️ 관리자 패널</h2>
+
+      <div id="adminPinBox" style="display:flex;flex-direction:column;gap:8px;">
+        <div style="font-size:11px;color:#cbd5e1;text-align:center;">관리자 코드를 입력하세요</div>
+        <div style="display:flex;gap:6px;">
+          <input class="admin-input" id="adminPinInput" type="password" autocomplete="off" autocapitalize="none" placeholder="관리자 코드" maxlength="32">
+          <button class="px-btn gold" id="btnAdminUnlock" style="height:36px;">잠금 해제</button>
+        </div>
+        <div id="adminPinMsg" style="font-size:10px;color:#ff8fa3;text-align:center;min-height:14px;"></div>
+      </div>
+
+      <div id="adminControls" style="display:none;flex-direction:column;gap:8px;">
+        <div style="font-size:10.5px;color:#ffd43b;">1. 💰 코인 주기</div>
+        <div class="admin-row">
+          <button class="px-btn gold" id="btnAdmC500">+500</button>
+          <button class="px-btn gold" id="btnAdmC5000">+5,000</button>
+          <button class="px-btn gold" id="btnAdmC50000">+50,000</button>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <input class="admin-input" id="adminCoinCustom" type="number" inputmode="numeric" placeholder="직접 입력 (예: 9999)">
+          <button class="px-btn gold" id="btnAdmCGive" style="height:36px;">지급</button>
+        </div>
+
+        <div style="font-size:10.5px;color:#38d9ff;">2~6. 관리자 기능</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <button class="px-btn blue" id="btnAdmUnlockAll" style="height:40px;">🔓 전 캐릭터 해금</button>
+          <button class="px-btn purple" id="btnAdmMaxLv" style="height:40px;">⬆️ 전 캐릭터 Lv.10</button>
+          <button class="px-btn green" id="btnAdmSpeed3" style="height:40px;">⚡ 3배속 무료 해금</button>
+          <button class="px-btn orange" id="btnAdmCheatToggle" style="height:40px;">♾️ 무한에너지 OFF</button>
+        </div>
+        <button class="px-btn red" id="btnAdmInstantWin" style="height:42px;font-size:12.5px;">💥 즉시 승리 (전투 중 원킬 클리어)</button>
+
+        <div style="display:flex;gap:6px;align-items:center;margin-top:4px;border-top:1px solid #334155;padding-top:8px;">
+          <input class="admin-input" id="adminNewPin" type="text" autocomplete="off" autocapitalize="none" placeholder="새 코드 변경" maxlength="32" style="height:32px;font-size:11px;">
+          <button class="px-btn" id="btnAdmSetPin" style="height:32px;font-size:10.5px;">코드 저장</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="resultOverlay">
+    <div class="px-box sheet" style="text-align:center">
+      <div id="resTitle" style="font-size:24px;color:#4dff88">돌파 성공! 🚽</div>
+      <div id="resDesc" style="font-size:12px;color:var(--muted)">연합 기지를 무너뜨렸어요!</div>
+      <div class="stat-chip coin" id="resReward" style="justify-content:center;font-size:14px;padding:8px">+70 🪙</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <button class="px-btn" id="btnResMenu" style="height:44px">메뉴</button>
+        <button class="px-btn green" id="btnResRetry" style="height:44px">다시 돌파</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const COLS = 12, ROWS = 9, TILE = 40;
+
+  const MAPS = [
+    {
+      id: 'city', name: '도시 거리', diff: '쉬움', badge: '', reward: 180, baseHp: 440, timeLimit: 120,
+      grass: ['#92c96f', '#83bc60'], road: '#556070', curb: '#d9d3c7', theme: 'city',
+      path: [[0,1],[3,1],[3,4],[1,4],[1,7],[6,7],[6,2],[9,2],[9,6],[11,6]],
+      defenders: [
+        ['u_cam',2,2], ['u_spk',4,3], ['u_cam',2,6], ['u_tv',5,5],
+        ['u_ninja',4,1], ['u_bigcam',7,3], ['u_bigspk',5,2], ['u_spk',8,5],
+        ['u_bigtv',7,6], ['u_laser',10,4]
+      ]
+    },
+    {
+      id: 'lab', name: '네온 연구소', diff: '보통', badge: 'med', reward: 420, baseHp: 920, timeLimit: 150,
+      grass: ['#394e6e', '#2f425e'], road: '#465672', curb: '#38d9ff', theme: 'lab',
+      path: [[0,7],[2,7],[2,1],[5,1],[5,6],[8,6],[8,2],[10,2],[10,7],[11,7]],
+      defenders: [
+        ['u_cam',1,5], ['u_spk',3,2], ['u_bigspk',3,4], ['u_tv',4,2],
+        ['u_ninja',4,5], ['u_laser',6,4], ['u_laser',7,2], ['u_bigtv',7,5],
+        ['u_bigcam',9,6], ['u_tcam',9,3], ['u_tspk',6,1], ['u_ttv',11,5], ['u_bigspk',1,2]
+      ]
+    },
+    {
+      id: 'volcano', name: '선셋 화산 기지', diff: '어려움', badge: 'hard', reward: 900, baseHp: 1750, timeLimit: 180,
+      grass: ['#6c4138', '#5b362e'], road: '#46373b', curb: '#fb923c', theme: 'volcano',
+      path: [[0,4],[2,4],[2,1],[7,1],[7,4],[4,4],[4,7],[9,7],[9,2],[11,2]],
+      defenders: [
+        ['u_spk',1,3], ['u_ninja',1,5], ['u_bigspk',3,2], ['u_laser',6,2],
+        ['u_bigtv',5,3], ['u_laser',3,5],
+        ['u_tcam',3,6], ['u_tcam',9,5], ['u_tspk',6,6], ['u_tspk',10,6],
+        ['u_ttv',8,1], ['u_ttv',5,6], ['u_tcam',8,4], ['u_tspk',11,4],
+        ['u_ttv',10,3], ['u_ttv',10,1]
+      ]
+    },
+    {
+      id: 'insane', name: '붉은 심판장', diff: '💀 인세인', badge: 'insane', reward: 1800, baseHp: 3100, timeLimit: 210,
+      grass: ['#2b141a', '#210f14'], road: '#3a1d24', curb: '#ff4d6d', theme: 'volcano',
+      path: [[0,4],[2,4],[2,1],[7,1],[7,4],[4,4],[4,7],[9,7],[9,2],[11,2]],
+      defenders: [
+        ['u_laser',1,3], ['u_bigtv',1,5], ['u_tspk',3,2], ['u_tcam',3,6],
+        ['u_ttv',5,3], ['u_laser',6,2],
+        ['u_utsm',6,6], ['u_utsm',9,5],
+        ['u_utc',8,4], ['u_utc',10,6],
+        ['u_uttm',10,3], ['u_uttm',11,4], ['u_utsm',8,1], ['u_utc',10,1]
+      ]
+    },
+    {
+      id: 'endless', name: '무한 챌린지', diff: '♾️ 무한', badge: 'endless', endless: true, reward: 65, baseHp: 730, timeLimit: 90,
+      grass: ['#2f2848', '#251f3b'], road: '#3a3357', curb: '#c084fc', theme: 'lab',
+      path: [[0,4],[2,4],[2,1],[6,1],[6,7],[9,7],[9,2],[11,2]],
+      defenders: [
+        ['u_cam',1,3], ['u_spk',3,2], ['u_tv',5,3], ['u_ninja',5,5],
+        ['u_bigcam',7,6], ['u_laser',8,4], ['u_bigspk',10,3]
+      ]
+    }
+  ];
+
+  function buildPathTiles(waypoints) {
+    const tiles = [], set = new Set();
+    for (let i = 0; i < waypoints.length - 1; i++) {
+      let [x, y] = waypoints[i];
+      const [tx, ty] = waypoints[i + 1];
+      while (x !== tx || y !== ty) {
+        const k = `${x},${y}`;
+        if (!set.has(k)) { set.add(k); tiles.push({ x, y }); }
+        if (x < tx) x++; else if (x > tx) x--;
+        else if (y < ty) y++; else if (y > ty) y--;
+      }
+    }
+    const last = waypoints[waypoints.length - 1];
+    tiles.push({ x: last[0], y: last[1] });
+    set.add(`${last[0]},${last[1]}`);
+    return { tiles, set };
+  }
+
+  /* ====== Alliance Defenders (Matched to all 4 reference photos!) ====== */
+  const UNITS = {
+    u_cam:    { id:'u_cam',    name:'카메라맨',      hp:120,  dmg:12, rng:1.65, cd:0.78, kind:'punch',  head:'cam',   size:1.0,  accent:'#3b82f6' },
+    u_spk:    { id:'u_spk',    name:'스피커맨',      hp:115,  dmg:10, rng:2.40, cd:0.88, kind:'wave',   head:'spk',   size:1.02, accent:'#ff595e', aoeR:1.10 },
+    u_tv:     { id:'u_tv',     name:'TV맨',          hp:130,  dmg:12, rng:2.70, cd:1.02, kind:'screen', head:'tv',    size:1.02, accent:'#c77dff', slow:0.35 },
+    u_ninja:  { id:'u_ninja',  name:'닌자 카메라',   hp:180,  dmg:26, rng:1.85, cd:0.56, kind:'punch',  head:'cam',   size:1.02, accent:'#ff4d6d' },
+    u_bigcam: { id:'u_bigcam', name:'대형 카메라',   hp:270,  dmg:26, rng:2.00, cd:0.90, kind:'punch',  head:'cam',   size:1.28, accent:'#60a5fa', coat:true },
+    u_bigspk: { id:'u_bigspk', name:'대형 스피커',   hp:240,  dmg:19, rng:2.75, cd:0.92, kind:'wave',   head:'spk',   size:1.26, accent:'#fb7185', aoeR:1.30 },
+    u_bigtv:  { id:'u_bigtv',  name:'대형 TV맨',     hp:265,  dmg:25, rng:3.00, cd:1.06, kind:'screen', head:'tv',    size:1.28, accent:'#e879f9', slow:0.44 },
+    u_laser:  { id:'u_laser',  name:'레이저 카메라', hp:285,  dmg:32, rng:3.55, cd:0.76, kind:'laser',  head:'cam',   size:1.18, accent:'#38bdf8', coat:true, cannon:true, phones:true },
+    u_tcam:   { id:'u_tcam',   name:'타이탄 카메라', hp:880,  dmg:72, rng:3.10, cd:0.82, kind:'punch',  head:'titan', size:1.78, accent:'#38bdf8', aoeR:1.50, coat:true },
+    u_tspk:   { id:'u_tspk',   name:'타이탄 스피커', hp:760,  dmg:60, rng:3.65, cd:0.66, kind:'wave',   head:'tspk',  size:1.72, accent:'#ff5c8a', aoeR:1.45 },
+    u_utsm:   { id:'u_utsm',   name:'업글 타이탄스피커', hp:1500, dmg:130, rng:4.30, cd:0.58, kind:'laser', head:'utsm', size:1.94, accent:'#ff2a3d', aoeR:1.55 },
+    u_ttv:    { id:'u_ttv',    name:'타이탄 TV맨',   hp:940,  dmg:84, rng:3.95, cd:0.92, kind:'screen', head:'ttv',   size:1.80, accent:'#d946ef', slow:0.52 },
+    u_utc:    { id:'u_utc',    name:'업글 타이탄캠', hp:1650, dmg:140,rng:4.35, cd:0.68, kind:'laser',  head:'utc',   size:1.96, accent:'#38e8ff', coat:true, cannon:true },
+    u_uttm:   { id:'u_uttm',   name:'업글 타이탄TV', hp:1620, dmg:145,rng:4.45, cd:0.76, kind:'screen', head:'uttm',  size:1.96, accent:'#ff7b00', slow:0.56 }
+  };
+
+  /* ====== Skibidi Toilets (G-Man bowl is ALL WHITE porcelain!) ====== */
+  const TOILETS = {
+    basic:   { id:'basic',   name:'기본 토일렛', cost:40,  cd:0.40, hp:65,   speed:1.18, dmg:14,  head:'#f1c29b', size:1.0 },
+    glasses: { id:'glasses', name:'선글라스',    cost:75,  cd:0.65, hp:130,  speed:1.35, dmg:24,  head:'#e9b48d', size:1.05, glasses:true },
+    fast:    { id:'fast',    name:'제트팩 고속', cost:110, cd:0.90, hp:105,  speed:2.15, dmg:28,  head:'#f1c29b', size:0.98, jet:true },
+    bucket:  { id:'bucket',  name:'양동이 탱커', cost:150, cd:1.30, hp:390,  speed:0.88, dmg:40,  head:'#e9b48d', size:1.18, armor:true },
+    mutant:  { id:'mutant',  name:'뮤턴트',      cost:210, cd:1.70, hp:540,  speed:1.25, dmg:56,  head:'#e9b48d', size:1.26, special:'mutant' },
+    gman:    { id:'gman',    name:'G-토일렛',    cost:360, cd:4.20, hp:3500, speed:0.72, dmg:160, head:'#e9b48d', size:1.62, boss:true, bossUnit:true, gman:true },
+    gman2:   { id:'gman2',   name:'쥐맨 2.0',    cost:460, cd:5.20, hp:5400, speed:0.76, dmg:245, head:'#e9b48d', size:1.72, boss:true, bossUnit:true, gman:true, gmanVer:2, glasses:true },
+    gman3:   { id:'gman3',   name:'쥐맨 3.0',    cost:620, cd:6.60, hp:9300, speed:0.84, dmg:420, head:'#e9b48d', size:1.88, boss:true, bossUnit:true, gman:true, gmanVer:3, jet:true },
+    itspk:   { id:'itspk',   name:'감염 타이탄SPK', cost:650, cd:6.80, hp:8300, speed:0.96, dmg:460, head:'#ff4d4d', size:1.82, boss:true, bossUnit:true, gman:true, infectedSpk:true, jet:true },
+    chainsaw:{ id:'chainsaw',name:'전기톱 토일렛', cost:240, cd:1.40, hp:820,  speed:1.42, dmg:95,  head:'#e9b48d', size:1.22, special:'chainsaw' },
+    police:  { id:'police',  name:'경찰 토일렛',   cost:310, cd:2.00, hp:1650, speed:1.12, dmg:130, head:'#e9b48d', size:1.34, armor:true, special:'police' },
+    astro:   { id:'astro',   name:'디테이너 아스트로', cost:440, cd:3.40, hp:2800, speed:1.85, dmg:240, head:'#e9b48d', size:1.62, jet:true, special:'astro' },
+    scimech: { id:'scimech', name:'과학자 메카',   cost:560, cd:5.20, hp:7700, speed:0.92, dmg:360, head:'#e2e8f0', size:1.82, boss:true, bossUnit:true, special:'scimech' },
+    gman4:   { id:'gman4',   name:'쥐맨 4.0',      cost:760, cd:7.40, hp:13600, speed:0.90, dmg:640, head:'#e9b48d', size:2.02, boss:true, bossUnit:true, gman:true, gmanVer:4, jet:true, special:'gman4' },
+    iutsm:   { id:'iutsm',   name:'업글 감염 타이탄SPK', cost:790, cd:7.20, hp:15600, speed:1.05, dmg:760, head:'#facc15', size:2.08, boss:true, bossUnit:true, gman:true, special:'iutsm', jet:true }
+  };
+  const DECK = ['basic', 'glasses', 'fast', 'bucket', 'mutant', 'gman', 'gman2', 'gman3', 'itspk', 'chainsaw', 'police', 'astro', 'scimech', 'gman4', 'iutsm'];
+
+  /* ====== Articulated Part-by-Part Pixel Art Renderers ====== */
+  function px(c, x, y, w, h, col) {
+    c.fillStyle = col;
+    c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  function drawCanonTitanSpeakerman(c, cx, cy, t, phase, facing, s, recoil, infected, hitFlash, slowTimer) {
+    const bob = Math.sin(phase) * 0.9;
+    const fl = 2 + Math.floor(Math.abs(Math.sin(t * 20 + phase)) * 3);
+    const glow = infected ? '#ffea00' : '#ff2330';
+    const glowHi = infected ? '#fff59d' : '#ff9aa2';
+    const drawWingSpeaker = (ox, oy, ang) => {
+      c.save();
+      c.translate(ox, oy + bob);
+      c.rotate(ang);
+      px(c, -4, -14, 8, 16, '#090b10');
+      px(c, -3, -13, 6, 14, '#27272a');
+      // 3 crisp WHITE circular woofer cones stacked along wing!
+      for (const wy of [-11, -7, -3]) {
+        px(c, -2, wy, 4, 3, '#f1f5f9');
+        px(c, -1, wy + 1, 2, 1, '#090b10');
+      }
+      c.restore();
+    };
+
+    c.save();
+    c.translate(Math.round(cx - facing * recoil * 2), Math.round(cy));
+    c.scale(facing * s, s);
+
+    // Shadow
+    px(c, -11, 14, 22, 4, 'rgba(0,0,0,0.36)');
+
+    // 1. Diagonal V-shape back shoulder speaker wings (WHITE cones, exact photo match!)
+    drawWingSpeaker(-9, -6, -0.58);
+    drawWingSpeaker(9, -6, 0.58);
+
+    // Small jetpack flames behind waist
+    px(c, -6, 2 + bob, 2, fl, '#ff7b00');
+    px(c, 4, 2 + bob, 2, fl, '#ff7b00');
+
+    // 2. Fitted black trousers & black boots
+    px(c, -6, 3, 5, 11, '#090b10'); px(c, -5, 4, 3, 9, '#111318');
+    px(c, -7, 13, 6, 2, '#090b10'); px(c, -6, 13, 3, 1, '#27272a');
+    px(c, 1, 3, 5, 11, '#090b10');  px(c, 2, 4, 3, 9, '#111318');
+    px(c, 1, 13, 6, 2, '#090b10');  px(c, 2, 13, 3, 1, '#27272a');
+
+    // 3. Deep CRIMSON/MAROON jacket torso + black belt with silver buckle
+    px(c, -8, -8 + bob, 16, 11, '#090b10');
+    px(c, -7, -7 + bob, 14, 9, '#7f1d1d');
+    px(c, -7, -7 + bob, 14, 2, '#991b1b'); // shoulder highlight
+    px(c, -7, 2 + bob, 14, 2, '#090b10');  // belt
+    px(c, -1, 2 + bob, 2, 2, '#cbd5e1');   // silver buckle
+
+    // 4. Two small vertical black mini-speakers flanking the chest core!
+    px(c, -6, -5 + bob, 3, 5, '#090b10'); px(c, -5, -4 + bob, 1, 1, '#3f3f46'); px(c, -5, -2 + bob, 1, 1, '#3f3f46');
+    px(c, 3, -5 + bob, 3, 5, '#090b10');  px(c, 4, -4 + bob, 1, 1, '#3f3f46');  px(c, 4, -2 + bob, 1, 1, '#3f3f46');
+
+    // 5. BIG circular silver-ringed glowing CHEST CORE
+    px(c, -3, -6 + bob, 6, 6, '#090b10');
+    px(c, -2, -5 + bob, 4, 4, '#cbd5e1');
+    px(c, -2, -4 + bob, 4, 2, glow);
+    px(c, -1, -5 + bob, 2, 4, glow);
+    px(c, -1, -4 + bob, 2, 2, glowHi);
+
+    // 6. Left arm (crimson sleeve + black gloved fist)
+    px(c, -11, -6 + bob, 4, 9, '#090b10'); px(c, -10, -5 + bob, 2, 6, '#7f1d1d'); px(c, -10, 1 + bob, 2, 2, '#111318');
+
+    // 7. Right arm (crimson sleeve + black gloved fist + OUTER ARM PLASMA CANNON!)
+    px(c, 7, -6 + bob, 4, 9, '#090b10'); px(c, 8, -5 + bob, 2, 6, '#7f1d1d'); px(c, 8, 1 + bob, 2, 2, '#111318');
+    // Sleek black cannon barrel strapped along outer right forearm
+    px(c, 11, -4 + bob + recoil, 4, 10, '#090b10');
+    px(c, 12, -3 + bob + recoil, 2, 7, '#27272a');
+    px(c, 12, 4 + bob + recoil, 2, 2, glow);
+
+    // 8. If INFECTED: Yellow Skibidi parasite behind neck!
+    if (infected) {
+      px(c, -5, -11 + bob, 4, 4, '#090b10');
+      px(c, -4, -10 + bob, 2, 2, '#ffea00');
+      px(c, -6, -13 + bob, 3, 2, '#facc15');
+    }
+
+    // 9. EXACT PHOTO HEAD:
+    // Bottom horizontal speaker chin bar (2 RED circular cones!)
+    px(c, -6, -12 + bob, 12, 4, '#090b10');
+    px(c, -5, -11 + bob, 4, 2, glow); px(c, -4, -11 + bob, 2, 1, glowHi);
+    px(c, 1, -11 + bob, 4, 2, glow);  px(c, 2, -11 + bob, 2, 1, glowHi);
+    // Center speaker block (1 large RED cone!)
+    px(c, -4, -19 + bob, 8, 7, '#090b10');
+    px(c, -3, -18 + bob, 6, 5, '#1f2937');
+    px(c, -2, -17 + bob, 4, 3, glow);
+    px(c, -1, -16 + bob, 2, 1, glowHi);
+    // Left TALL vertical narrow speaker tower (3 stacked RED cones!)
+    px(c, -8, -23 + bob, 4, 11, '#090b10');
+    px(c, -7, -22 + bob, 2, 9, '#1f2937');
+    for (const ty of [-21, -18, -15]) px(c, -7, ty + bob, 2, 2, glow);
+    // Right TALL vertical narrow speaker tower (3 stacked RED cones!)
+    px(c, 4, -23 + bob, 4, 11, '#090b10');
+    px(c, 5, -22 + bob, 2, 9, '#1f2937');
+    for (const ty of [-21, -18, -15]) px(c, 5, ty + bob, 2, 2, glow);
+
+    if (hitFlash > 0) { c.globalAlpha = 0.45; px(c, -12, -23, 24, 38, '#fff'); }
+    if (slowTimer > 0) { c.globalAlpha = 0.35; px(c, -12, -23, 24, 38, '#c77dff'); }
+    c.restore();
+  }
+
+  /* ====== Upgraded Titan Speakerman (IMG_1141 exact pixel match! supports infected yellow core + blue sparks!) ====== */
+  function drawCanonUTSM(c, cx, cy, t, phase, facing, s, recoil, hitFlash, infected = false) {
+    const bob = Math.sin(phase) * 0.9;
+    const coreCol = infected ? '#ffea00' : '#ff2330';
+    const coreHi  = infected ? '#fff59d' : '#ff9aa2';
+    const coilCol = infected ? '#facc15' : '#ff2a3d';
+    const drawArmWing = (ox, oy, ang) => {
+      c.save(); c.translate(ox, oy + bob); c.rotate(ang);
+      px(c, -5, -16, 10, 18, '#090b10'); px(c, -4, -15, 8, 16, '#1f242c');
+      // Armored outer guard blade
+      px(c, ang < 0 ? -7 : 5, -13, 2, 13, '#3f3f46');
+      // 2 BIG RED circular woofer cones!
+      for (const wy of [-12, -5]) {
+        px(c, -3, wy, 6, 5, '#090b10');
+        px(c, -2, wy + 1, 4, 3, '#dc2626');
+        px(c, -1, wy + 2, 2, 1, '#ff7b7b');
+      }
+      c.restore();
+    };
+    c.save();
+    c.translate(Math.round(cx - facing * recoil * 2), Math.round(cy));
+    c.scale(facing * s, s);
+    px(c, -12, 14, 24, 4, 'rgba(0,0,0,0.4)');
+    // 1. Armored V-shape RED-cone back speakers
+    drawArmWing(-10, -7, -0.45);
+    drawArmWing(10, -7, 0.45);
+    // 2. Dark armored legs & greaves
+    px(c, -7, 3, 6, 12, '#090b10'); px(c, -6, 4, 4, 9, '#18181b'); px(c, -7, 13, 6, 2, '#090b10');
+    px(c, 1, 3, 6, 12, '#090b10');  px(c, 2, 4, 4, 9, '#18181b');  px(c, 1, 13, 6, 2, '#090b10');
+    // 3. Deep crimson armored jacket + armored chest core plate
+    px(c, -8, -8 + bob, 16, 11, '#090b10'); px(c, -7, -7 + bob, 14, 9, '#6e1919');
+    px(c, -7, 1 + bob, 14, 2, '#090b10');
+    // Chest armor box with flanking mini speakers + big glowing core (YELLOW if infected!)
+    px(c, -6, -6 + bob, 12, 6, '#090b10'); px(c, -5, -5 + bob, 10, 4, '#27272a');
+    px(c, -3, -6 + bob, 6, 6, '#090b10');  px(c, -2, -5 + bob, 4, 4, coreCol); px(c, -1, -4 + bob, 2, 2, coreHi);
+    // 4. DUAL heavy black arm plasma cannons with glowing heat slits!
+    for (const sx of [-13, 9]) {
+      px(c, sx + 1, -6 + bob, 4, 8, '#6e1919'); // red sleeve
+      px(c, sx, -2 + bob + recoil, 5, 11, '#090b10');
+      px(c, sx + 1, -1 + bob + recoil, 3, 8, '#1f242c');
+      px(c, sx + 1, 1 + bob + recoil, 3, 2, coilCol); // heat glow coil
+      px(c, sx + 1, 6 + bob + recoil, 3, 2, coilCol); // muzzle
+    }
+    // Parasite behind neck if infected
+    if (infected) {
+      px(c, -5, -12 + bob, 4, 4, '#090b10');
+      px(c, -4, -11 + bob, 2, 2, '#ffea00');
+      px(c, -6, -14 + bob, 3, 2, '#facc15');
+    }
+    // 5. Head: Bottom chin speaker (2 red) + center glowing cyclops + tall side towers (2 red each)
+    px(c, -6, -12 + bob, 12, 4, '#090b10');
+    px(c, -5, -11 + bob, 3, 2, '#dc2626'); px(c, 2, -11 + bob, 3, 2, '#dc2626');
+    px(c, -4, -19 + bob, 8, 7, '#090b10'); px(c, -3, -18 + bob, 6, 5, '#1f2937');
+    px(c, -2, -17 + bob, 4, 4, coreCol); px(c, -1, -16 + bob, 2, 2, '#fff59d');
+    px(c, -8, -22 + bob, 4, 10, '#090b10'); px(c, -7, -21 + bob, 2, 8, '#1f2937');
+    px(c, -7, -20 + bob, 2, 2, '#dc2626'); px(c, -7, -16 + bob, 2, 2, '#dc2626');
+    px(c, 4, -22 + bob, 4, 10, '#090b10');  px(c, 5, -21 + bob, 2, 8, '#1f2937');
+    px(c, 5, -20 + bob, 2, 2, '#dc2626');  px(c, 5, -16 + bob, 2, 2, '#dc2626');
+    // 6. Animated BLUE ELECTRIC SPARKS when infected!
+    if (infected) {
+      c.strokeStyle = '#38e8ff'; c.lineWidth = 1.4;
+      const sp = Math.floor(t * 16);
+      const pts = [
+        [-11, -10 + (sp % 3), -8, -7, -13, -4],
+        [10, -12 + ((sp + 1) % 3), 13, -8, 9, -5],
+        [-3, -2 + ((sp + 2) % 2), 2, -5, 5, -1]
+      ];
+      pts.forEach(([x1,y1,x2,y2,x3,y3], i) => {
+        if ((sp + i) % 2 === 0) {
+          c.beginPath(); c.moveTo(x1, y1 + bob); c.lineTo(x2, y2 + bob); c.lineTo(x3, y3 + bob); c.stroke();
+        }
+      });
+      px(c, -10 + (sp % 5) * 4, -14 + ((sp * 3) % 10), 2, 2, '#93c5fd');
+      px(c, 6 - (sp % 4) * 3, -4 + ((sp * 2) % 8), 2, 2, '#38e8ff');
+    }
+    if (hitFlash > 0) { c.globalAlpha = 0.45; px(c, -13, -22, 26, 38, '#fff'); }
+    c.restore();
+  }
+
+  /* ====== Upgraded Titan Cameraman (IMG_1142 exact pixel match!) ====== */
+  function drawCanonUTC(c, cx, cy, t, phase, facing, s, recoil, hitFlash) {
+    const bob = Math.sin(phase) * 0.9;
+    c.save();
+    c.translate(Math.round(cx - facing * recoil * 2), Math.round(cy));
+    c.scale(facing * s, s);
+    px(c, -12, 14, 24, 4, 'rgba(0,0,0,0.4)');
+    // 1. Twin angled back shoulder laser cannons sticking UP!
+    px(c, -11, -18 + bob, 4, 12, '#090b10'); px(c, -10, -17 + bob, 2, 10, '#94a3b8');
+    px(c, 7, -18 + bob, 4, 12, '#090b10');   px(c, 8, -17 + bob, 2, 10, '#94a3b8');
+    // 2. Dark armored legs & shin greaves
+    px(c, -7, 4, 6, 11, '#090b10'); px(c, -6, 5, 4, 8, '#1f2937'); px(c, -6, 8, 4, 4, '#374151');
+    px(c, 1, 4, 6, 11, '#090b10');  px(c, 2, 5, 4, 8, '#1f2937');  px(c, 2, 8, 4, 4, '#374151');
+    // 3. Long open dark armored trench coat
+    px(c, -9, -8 + bob, 18, 15, '#090b10'); px(c, -8, -7 + bob, 16, 13, '#272c36');
+    px(c, -4, -7 + bob, 8, 13, '#111827');
+    // 4. Big glowing CYAN chest core braced with dark armor ring!
+    px(c, -4, -5 + bob, 8, 7, '#090b10');
+    px(c, -3, -4 + bob, 6, 5, '#0ea5e9');
+    px(c, -2, -3 + bob, 4, 3, '#67e8f9');
+    px(c, -1, -2 + bob, 2, 1, '#ecfeff');
+    // 5. Two gray CCTV camera boxes mounted on each shoulder!
+    px(c, -12, -11 + bob, 6, 5, '#090b10'); px(c, -11, -10 + bob, 4, 3, '#94a3b8'); px(c, -11, -9 + bob, 1, 1, '#090b10');
+    px(c, 6, -11 + bob, 7, 5, '#090b10');   px(c, 7, -10 + bob, 5, 3, '#94a3b8');   px(c, 11, -9 + bob, 1, 1, '#090b10');
+    // 6. Right arm HUGE white/gray armored gauntlet shield/fist!
+    px(c, -14, -4 + bob, 6, 11, '#090b10'); px(c, -13, -3 + bob, 4, 9, '#cbd5e1'); px(c, -12, -1 + bob, 2, 4, '#64748b');
+    // 7. Left arm white/blue energy plasma blaster with hazard tip!
+    px(c, 8, -4 + bob + recoil, 6, 11, '#090b10'); px(c, 9, -3 + bob + recoil, 4, 7, '#bae6fd');
+    px(c, 10, 1 + bob + recoil, 2, 2, '#ef4444'); px(c, 10, 4 + bob + recoil, 2, 2, '#facc15');
+    // 8. Signature gray/white CCTV head + bright CYAN glowing lens + top red dot sensor!
+    px(c, -6, -18 + bob, 12, 10, '#090b10'); px(c, -5, -17 + bob, 10, 8, '#94a3b8');
+    px(c, -4, -17 + bob, 8, 2, '#e2e8f0');
+    px(c, -3, -15 + bob, 6, 5, '#090b10');
+    px(c, -2, -14 + bob, 4, 3, '#38e8ff'); px(c, -1, -13 + bob, 2, 1, '#ecfeff');
+    px(c, 1, -20 + bob, 2, 2, '#ef4444'); // top red sensor
+    if (hitFlash > 0) { c.globalAlpha = 0.45; px(c, -13, -20, 26, 36, '#fff'); }
+    c.restore();
+  }
+
+  function drawArticulatedAlliance(c, u, cx, cy, t, state) {
+    const s = u.size || 1;
+    const facing = state.facing || 1;
+    const recoil = state.recoil || 0;
+    const phase = state.phase || t * 3.5;
+    if (u.head === 'tspk') {
+      drawCanonTitanSpeakerman(c, cx, cy, t, phase, facing, s, recoil, false, state.hitFlash || 0, 0);
+      return;
+    }
+    if (u.head === 'utsm') {
+      drawCanonUTSM(c, cx, cy, t, phase, facing, s, recoil, state.hitFlash || 0);
+      return;
+    }
+    if (u.head === 'utc') {
+      drawCanonUTC(c, cx, cy, t, phase, facing, s, recoil, state.hitFlash || 0);
+      return;
+    }
+    const breathe = Math.sin(phase) * 0.9;
+    const armSwing = Math.sin(phase * 1.1) * 1.1;
+    const headTilt = Math.sin(phase * 0.7) * 0.06 + recoil * -0.14;
+    const isTitan = ['titan','tspk','ttv','utc','uttm'].includes(u.head);
+    const isSpk = u.head === 'spk' || u.head === 'tspk';
+    const isTv = u.head === 'tv' || u.head === 'ttv' || u.head === 'uttm';
+
+    c.save();
+    c.translate(Math.round(cx), Math.round(cy));
+    c.scale(facing * s, s);
+
+    // Shadow
+    px(c, -10, 14, 20, 4, 'rgba(0,0,0,0.34)');
+
+    // === 1. LEGS (subtle knee bend / stance shift) ===
+    const legShift = Math.sin(phase * 0.5) * 0.6;
+    px(c, -7, 4, 6, 10, '#090b10'); px(c, -6, 5, 4, 7, '#1b1f29'); px(c, -7, 12, 5, 3, '#090b10'); px(c, -6, 13, 3, 1, '#374151');
+    px(c, 1 + legShift, 4, 6, 10, '#090b10'); px(c, 2 + legShift, 5, 4, 7, '#1b1f29'); px(c, 1 + legShift, 12, 5, 3, '#090b10'); px(c, 2 + legShift, 13, 3, 1, '#374151');
+
+    // === 2. TITAN SHOULDER THRUSTERS (animated flame pulse!) ===
+    if (isTitan) {
+      const th = 2 + Math.floor(Math.abs(Math.sin(t * 14)) * 3);
+      px(c, -14, -9 + breathe, 5, 11, '#090b10'); px(c, -13, -8 + breathe, 3, 9, '#334155');
+      px(c, -13, -6 + breathe, 3, 2, u.accent);
+      px(c, -13, 2 + breathe, 3, th, '#ff7b00');
+      px(c, 9, -9 + breathe, 5, 11, '#090b10'); px(c, 10, -8 + breathe, 3, 9, '#334155');
+      px(c, 10, -6 + breathe, 3, 2, u.accent);
+      px(c, 10, 2 + breathe, 3, th, '#ff7b00');
+    }
+
+    // === 3. BACK ARM (supports cannon barrel if armed, otherwise swings!) ===
+    c.save();
+    if (u.cannon) {
+      // Proper TWO-HANDED grip: back arm crosses forward under the barrel!
+      c.translate(-6, -4 + breathe);
+      px(c, 0, 1, 13 - recoil * 2, 4, '#090b10');
+      px(c, 1, 2, 10 - recoil * 2, 2, '#15181e');
+      px(c, 10 - recoil * 2, 2, 3, 2, '#1f242e'); // front supporting hand
+    } else {
+      c.translate(-8, -6 + breathe);
+      c.rotate(armSwing * 0.06);
+      if (isSpk) {
+        px(c, -4, 0, 5, 12, '#090b10'); px(c, -3, 1, 3, 7, '#f1f5f9'); px(c, -3, 8, 3, 3, '#111827');
+      } else {
+        px(c, -4, 0, 5, 12, '#090b10'); px(c, -3, 1, 3, 7, '#15181e'); px(c, -3, 7, 3, 1, '#f1f5f9'); px(c, -3, 8, 3, 3, '#1f242e');
+      }
+    }
+    c.restore();
+
+    // === 4. TORSO (exact match to all 4 references!) ===
+    c.save();
+    c.translate(0, breathe);
+    if (isSpk) {
+      // Reference IMG_1133: White dress shirt + RED tie!
+      px(c, -7, -8, 14, 13, '#090b10');
+      px(c, -6, -7, 12, 11, '#f1f5f9');
+      px(c, -1, -7, 3, 9, '#dc2626'); // RED tie
+      px(c, 3, -5, 2, 1, '#eab308');  // chest pocket badge
+    } else if (isTv) {
+      // Reference IMG_1132: Double-breasted dark trench coat with 6 silver buttons + purple tie!
+      px(c, -8, -8, 16, 16, '#090b10');
+      px(c, -7, -7, 14, 14, '#18202c');
+      px(c, -1, -7, 2, 4, '#a855f7'); // purple tie peeking at collar
+      px(c, -3, -2, 2, 2, '#94a3b8'); px(c, 2, -2, 2, 2, '#94a3b8');
+      px(c, -3, 1, 2, 2, '#94a3b8');  px(c, 2, 1, 2, 2, '#94a3b8');
+      px(c, -3, 4, 2, 2, '#94a3b8');  px(c, 2, 4, 2, 2, '#94a3b8');
+    } else {
+      // Reference IMG_1134 & 1131: Black suit / long trench coat + white shirt V + black tie!
+      const h = u.coat ? 16 : 13;
+      px(c, -7, -8, 14, h, '#090b10');
+      px(c, -6, -7, 12, h - 2, '#15181e');
+      px(c, -2, -7, 4, 6, '#f1f5f9'); // white shirt
+      px(c, -1, -7, 2, 7, '#090b10'); // black tie
+      if (isTitan) { px(c, -2, -3, 4, 4, '#090b10'); px(c, -1, -2, 2, 2, u.accent); }
+    }
+    c.restore();
+
+    // === 5. FRONT ARM + TWO-HANDED CANNON OR PUNCH LUNGE! ===
+    c.save();
+    if (u.cannon) {
+      c.translate(3 - recoil * 2.5, -5 + breathe);
+      // Cannon body gripped by rear hand at trigger
+      px(c, -2, 0, 18, 7, '#090b10');
+      px(c, -1, 1, 15, 5, '#334155');
+      px(c, 2, 1, 8, 2, '#64748b'); // top metallic rail
+      px(c, 12, 1, 3, 5, u.accent); // glowing energy coil muzzle
+      // Rear gripping hand + sleeve attached cleanly to body
+      px(c, -1, 1, 4, 6, '#15181e');
+      px(c, 1, 2, 3, 4, '#1f242e'); // hand gripping trigger
+      if (state.flashTimer > 0) {
+        px(c, 15, -2, 8, 11, u.accent);
+        px(c, 16, 1, 6, 5, '#fff');
+      }
+    } else {
+      const punch = state.punchTimer > 0 ? Math.sin(state.punchTimer / 0.16 * Math.PI) : 0;
+      c.translate(7 + punch * 9, -6 + breathe - punch * 2);
+      c.rotate(punch > 0 ? -1.25 : (-armSwing * 0.05));
+      if (isSpk) {
+        px(c, -1, 0, 5, 12, '#090b10'); px(c, 0, 1, 3, 7, '#f1f5f9'); px(c, 0, 8, 3, 3, '#111827');
+      } else {
+        px(c, -1, 0, 5, 12, '#090b10'); px(c, 0, 1, 3, 7, '#15181e'); px(c, 0, 7, 3, 1, '#f1f5f9');
+        px(c, -1, 8, 5, 4, punch > 0 ? '#93c5fd' : '#1f242e'); // glowing fist on punch!
+      }
+    }
+    c.restore();
+
+    // === 6. ARTICULATED HEAD (tilt, blinking lens, pulsing speaker woofer, TV static snow!) ===
+    c.save();
+    c.translate(0, -9 + breathe);
+    c.rotate(headTilt);
+
+    if (isSpk) {
+      // Reference IMG_1133: Tall vertical black speaker tower + animated pulsing woofer cones!
+      const pulse = Math.abs(Math.sin(t * 10 + phase)) > 0.7 ? 1 : 0;
+      px(c, -6, -13, 12, 14, '#090b10');
+      px(c, -5, -12, 10, 12, '#1f242e');
+      // Upper small woofer
+      px(c, -3, -11, 6, 4, '#090b10'); px(c, -2, -10, 4, 2, pulse ? '#cbd5e1' : '#475569');
+      // Big lower woofer cone with white ring
+      px(c, -4, -6, 8, 6, '#e2e8f0');
+      px(c, -3, -5, 6, 4, '#090b10');
+      px(c, -1, -4, 2, 2, pulse ? u.accent : '#64748b');
+    } else if (isTv) {
+      // Reference IMG_1132: Wide CRT TV head + REAL-TIME flickering gray static snow!
+      px(c, -10, -11, 20, 12, '#090b10');
+      px(c, -9, -10, 18, 10, '#1e2532');
+      // Static screen
+      px(c, -8, -9, 16, 8, '#5a6678');
+      for (let i = 0; i < 14; i++) {
+        const sx = -8 + ((Math.floor(t * 18) * 7 + i * 5) % 15);
+        const sy = -9 + ((Math.floor(t * 12) * 3 + i * 3) % 7);
+        px(c, sx, sy, 2, 1, i % 2 === 0 ? '#9aa5b5' : '#39414f');
+      }
+      if (state.flashTimer > 0) {
+        px(c, -8, -9, 16, 8, u.accent);
+      }
+      // Side antenna indicator light
+      px(c, 10, -9, 2, 2, '#38d9ff');
+      if (u.head === 'uttm') px(c, -5, -13, 10, 2, '#ff7b00');
+    } else {
+      // Reference IMG_1134 & 1131: Angled CCTV camera head + blinking blue lens + optional headphones!
+      px(c, -8, -9, 16, 9, '#090b10');
+      px(c, -6, -11, 14, 4, '#090b10');
+      px(c, -5, -10, 12, 2, '#e2e8f0'); // top white highlight
+      px(c, -7, -8, 14, 7, '#94a3b8');  // gray housing
+      // Dark front lens box
+      px(c, 0, -8, 7, 7, '#090b10');
+      px(c, 1, -7, 5, 5, '#1e293b');
+      // Blinking / tracking lens dot
+      const blink = Math.sin(t * 5 + phase) > -0.7;
+      px(c, 3, -6, 2, 3, blink ? u.accent : '#0f172a');
+      if (u.phones) {
+        // White headphones matching IMG_1131
+        px(c, -4, -12, 7, 2, '#f1f5f9');
+        px(c, -5, -9, 3, 5, '#f1f5f9');
+      }
+    }
+    c.restore();
+
+    if (state.hitFlash > 0) {
+      c.globalAlpha = 0.45; px(c, -10, -14, 20, 28, '#fff');
+    }
+    c.restore();
+  }
+
+  function drawCanonSciMech(c, cx, cy, t, phase, facing, s, recoil, hitFlash, slowTimer) {
+    const bob = Math.sin(phase) * 1.1;
+    const clawWig = Math.sin(phase * 1.3) * 1.4;
+    c.save();
+    c.translate(Math.round(cx - facing * recoil * 2), Math.round(cy + bob));
+    c.scale(facing * s, s);
+
+    // Shadow
+    px(c, -14, 13, 28, 3, 'rgba(0,0,0,0.34)');
+
+    // 1. Two tall angled thin antenna/strut rods behind shoulders!
+    c.strokeStyle = '#1f2937'; c.lineWidth = 1.6;
+    c.beginPath(); c.moveTo(-4, -4); c.lineTo(-12, -20); c.stroke();
+    c.beginPath(); c.moveTo(4, -4); c.lineTo(12, -20); c.stroke();
+
+    // 2. Four long mechanical SPIDER LEGS extending down!
+    c.strokeStyle = '#090b10'; c.lineWidth = 2.6;
+    const legSets = [[-8, 1, -15, 13], [-5, 4, -10, 14], [5, 4, 10, 14], [8, 1, 15, 13]];
+    for (const [x1, y1, x2, y2] of legSets) {
+      c.beginPath(); c.moveTo(x1, y1); c.lineTo((x1 + x2) / 2, y1 - 2); c.lineTo(x2, y2); c.stroke();
+    }
+
+    // 3. Tall dark gray/black rectangular back toilet tank sticking up!
+    px(c, -6, -21, 11, 16, '#090b10');
+    px(c, -5, -20, 9, 14, '#475569');
+    px(c, -5, -20, 9, 2, '#64748b');
+
+    // 4. Tapered dark metal lower bowl
+    px(c, -7, 4, 14, 6, '#090b10'); px(c, -6, 5, 12, 4, '#334155');
+    px(c, -4, 9, 8, 3, '#090b10');  px(c, -3, 10, 6, 1, '#1e293b');
+
+    // 5. Two long black MECHANICAL CLAW/BLADE ARMS stretching out left & right!
+    // Left arm + twin blade pincer
+    c.strokeStyle = '#090b10'; c.lineWidth = 2.4;
+    c.beginPath(); c.moveTo(-7, -2); c.lineTo(-14, -5 + clawWig); c.lineTo(-18, -11 + clawWig); c.stroke();
+    px(c, -19, -14 + clawWig, 2, 5, '#cbd5e1');
+    px(c, -16, -13 + clawWig, 2, 4, '#94a3b8');
+    // Right arm + twin blade pincer
+    c.beginPath(); c.moveTo(7, -2); c.lineTo(14, -4 - clawWig); c.lineTo(18, 2 - clawWig); c.stroke();
+    px(c, 17, 1 - clawWig, 2, 5, '#cbd5e1');
+    px(c, 14, 0 - clawWig, 2, 4, '#94a3b8');
+
+    // 6. MASSIVE FRONT SPEAKER ARRAY (exact photo match — NO TV screen!)
+    // Side gray speaker boxes flanking left & right
+    px(c, -11, -3, 4, 8, '#090b10'); px(c, -10, -2, 2, 6, '#64748b'); px(c, -10, 0, 2, 2, '#1e293b');
+    px(c, 7, -3, 4, 8, '#090b10');   px(c, 8, -2, 2, 6, '#64748b');   px(c, 8, 0, 2, 2, '#1e293b');
+    // Main black center panel packed with multi-woofer grid!
+    px(c, -7, -3, 14, 9, '#090b10'); px(c, -6, -2, 12, 7, '#18181b');
+    // Grid of small gray/silver woofer dots (3x2 + larger cones)
+    for (const wx of [-5, -1, 3]) {
+      for (const wy of [-1, 2]) {
+        px(c, wx, wy, 2, 2, '#94a3b8');
+        px(c, wx, wy, 1, 1, '#334155');
+      }
+    }
+    px(c, -4, 1, 2, 2, '#e2e8f0');
+    px(c, 2, -1, 2, 2, '#e2e8f0');
+
+    // 7. BALD Chief Scientist head (NO white hair!) + round black glasses + ONE glowing RED eye + earpiece!
+    px(c, -5, -15, 11, 11, '#090b10');
+    px(c, -4, -14, 9, 9, '#f1c29b');
+    // Bald dome highlight
+    px(c, -3, -14, 5, 2, '#fde2c8');
+    // Right-side black metallic earpiece/visor mount
+    px(c, -6, -11, 2, 4, '#090b10'); px(c, -5, -10, 1, 2, '#475569');
+    // Round black glasses: LEFT eye normal, RIGHT eye glowing RED!
+    px(c, -4, -10, 4, 3, '#090b10'); px(c, -3, -9, 2, 1, '#1e293b');
+    px(c, 1, -10, 4, 3, '#090b10');  px(c, 2, -9, 2, 1, '#ff2030');
+    // Grinning wide toothy mouth
+    px(c, -3, -6, 7, 2, '#090b10'); px(c, -2, -6, 5, 1, '#f8fafc');
+
+    if (hitFlash > 0) { c.globalAlpha = 0.45; px(c, -14, -21, 28, 34, '#fff'); }
+    if (slowTimer > 0) { c.globalAlpha = 0.35; px(c, -14, -21, 28, 34, '#c77dff'); }
+    c.restore();
+  }
+
+  function drawCanonDetainer(c, cx, cy, t, phase, facing, s, recoil, hitFlash, slowTimer) {
+    const bob = Math.sin(phase * 1.4) * 1.2;
+    const clawPulse = Math.sin(phase * 1.6) * 1.3;
+    const glow = '#ff9f1c';
+    const glowHi = '#ffe066';
+
+    c.save();
+    c.translate(Math.round(cx - facing * recoil * 2), Math.round(cy + bob));
+    c.scale(facing * s, s);
+
+    // Shadow
+    px(c, -13, 13, 26, 3, 'rgba(0,0,0,0.34)');
+
+    // 1. Floating ORANGE Astro Warp Ring Halo!
+    px(c, -15, 2, 30, 3, '#090b10');
+    px(c, -14, 3, 28, 1, '#f97316');
+    px(c, -10, 3, 20, 1, glowHi);
+
+    // 2. SIGNATURE 3-PRONGED DETAINER CLAW #3 (Top overhead/back!)
+    c.strokeStyle = '#090b10'; c.lineWidth = 2.6;
+    c.beginPath(); c.moveTo(-2, -6); c.lineTo(-10, -18 - clawPulse); c.lineTo(-5, -24 - clawPulse); c.stroke();
+    px(c, -8, -26 - clawPulse, 6, 3, '#1e293b');
+    px(c, -7, -25 - clawPulse, 2, 2, glow); px(c, -4, -25 - clawPulse, 2, 2, glow);
+
+    // 3. Dark charcoal metallic Astro bowl & rear tank
+    px(c, -10, -8, 6, 12, '#090b10'); px(c, -9, -7, 4, 10, '#334155');
+    px(c, -8, 1, 16, 7, '#090b10');   px(c, -7, 2, 14, 5, '#1e293b'); px(c, -7, 2, 14, 1, '#475569');
+    px(c, -5, 7, 10, 4, '#090b10');   px(c, -4, 8, 8, 2, '#0f172a');
+
+    // 4. SIGNATURE 3-PRONGED DETAINER CLAW #1 (Left side!)
+    c.beginPath(); c.moveTo(-7, 0); c.lineTo(-15, -3 + clawPulse); c.lineTo(-18, 4 + clawPulse); c.stroke();
+    px(c, -21, 2 + clawPulse, 5, 5, '#090b10');
+    px(c, -20, 3 + clawPulse, 3, 3, glow);
+    px(c, -20, 4 + clawPulse, 2, 1, glowHi);
+
+    // 5. SIGNATURE 3-PRONGED DETAINER CLAW #2 (Right side — reaching forward!)
+    c.beginPath(); c.moveTo(7, 0); c.lineTo(15, -3 - clawPulse); c.lineTo(19, 3 - clawPulse); c.stroke();
+    px(c, 16, 1 - clawPulse, 5, 5, '#090b10');
+    px(c, 17, 2 - clawPulse, 3, 3, glow);
+    px(c, 18, 3 - clawPulse, 2, 1, glowHi);
+
+    // 6. Head + Black Armored Astro Helmet with 3 top ridge stripes & stern red/orange eyes!
+    px(c, -5, -14, 11, 12, '#090b10');
+    px(c, -4, -13, 9, 10, '#e9b48d');
+    // Armored helmet shell
+    px(c, -7, -18, 15, 6, '#090b10');
+    px(c, -6, -17, 13, 4, '#1e293b');
+    // 3 signature Astro helmet stripes on top!
+    px(c, -4, -18, 2, 4, '#64748b');
+    px(c, 0, -18, 2, 4, '#64748b');
+    px(c, 4, -18, 2, 4, '#64748b');
+    // Stern glowing red/orange eyes
+    px(c, -4, -11, 4, 2, '#090b10'); px(c, -3, -10, 2, 1, '#ff3b30');
+    px(c, 2, -11, 4, 2, '#090b10');  px(c, 3, -10, 2, 1, '#ff3b30');
+    // Fierce smirk/grin
+    px(c, -3, -7, 7, 2, '#090b10'); px(c, -2, -7, 5, 1, '#f8fafc');
+
+    if (hitFlash > 0) { c.globalAlpha = 0.45; px(c, -15, -24, 30, 38, '#fff'); }
+    if (slowTimer > 0) { c.globalAlpha = 0.35; px(c, -15, -24, 30, 38, '#c77dff'); }
+    c.restore();
+  }
+
+  function drawArticulatedToilet(c, eDef, cx, cy, t, state) {
+    const s = eDef.size || 1;
+    const facing = state.facing || 1;
+    const phase = state.phase || t * 8;
+    const recoil = state.recoil || 0;
+    const bounce = Math.abs(Math.sin(phase)) * 2.6;
+    const headTilt = Math.sin(phase * 0.9) * 0.12 - recoil * 0.18;
+    const jawOpen = Math.abs(Math.sin(phase * 1.4)) > 0.45 ? 1 : 0;
+    const skin = eDef.head;
+
+    // === SPECIAL: INFECTED TITAN SPEAKERMAN & CHIEF SCIENTIST MECH (must run before toilet c.save/scale!) ===
+    if (eDef.infectedSpk) {
+      drawCanonTitanSpeakerman(c, cx, cy, t, phase, facing, s, recoil, true, state.hitFlash || 0, state.slowTimer || 0);
+      return;
+    }
+    if (eDef.special === 'scimech') {
+      drawCanonSciMech(c, cx, cy, t, phase, facing, s, recoil, state.hitFlash || 0, state.slowTimer || 0);
+      return;
+    }
+    if (eDef.special === 'astro') {
+      drawCanonDetainer(c, cx, cy, t, phase, facing, s, recoil, state.hitFlash || 0, state.slowTimer || 0);
+      return;
+    }
+    if (eDef.special === 'iutsm') {
+      drawCanonUTSM(c, cx, cy, t, phase, facing, s, recoil, state.hitFlash || 0, true);
+      return;
+    }
+
+    // ALL-WHITE realistic porcelain for classic toilets; dark steel for Astro / Scientist Mech!
+    const isDarkBowl = eDef.special === 'astro' || eDef.special === 'scimech';
+    const porcelain = isDarkBowl ? '#334155' : '#f8fafc';
+    const shade = isDarkBowl ? '#1e293b' : '#cbd5e1';
+
+    c.save();
+    c.translate(Math.round(cx - facing * recoil * 3), Math.round(cy - bounce));
+    c.scale(facing * s, s);
+
+    // Shadow
+    px(c, -10, 12 + bounce, 20, 4, 'rgba(0,0,0,0.34)');
+
+    // === 0. MUTANT HUMANOID ARMS & LEGS (black suited body coming out of white toilet!) ===
+    if (eDef.special === 'mutant') {
+      const legKick = Math.sin(phase * 1.2) * 1.5;
+      px(c, -6, 10 + legKick, 4, 6, '#090b10'); px(c, -5, 11 + legKick, 2, 4, '#18181b');
+      px(c, 2, 10 - legKick, 4, 6, '#090b10');  px(c, 3, 11 - legKick, 2, 4, '#18181b');
+      px(c, -13, -1, 5, 9, '#090b10'); px(c, -12, 0, 3, 6, '#18181b'); px(c, -12, 6, 3, 2, skin);
+      px(c, 9, -1, 5, 9, '#090b10');   px(c, 10, 0, 3, 6, '#18181b');  px(c, 10, 6, 3, 2, skin);
+    }
+
+    // === 1. JETPACK THRUSTERS (animated flickering flames!) ===
+    if (eDef.jet) {
+      const fl = 3 + Math.floor(Math.abs(Math.sin(t * 22 + phase)) * 4);
+      px(c, -14, -4, 4, 10, '#090b10'); px(c, -13, -3, 2, 8, '#64748b');
+      px(c, -13, 6, 2, fl, '#ff7b00'); px(c, -13, 6, 2, Math.max(1, fl - 2), '#ffd43b');
+      px(c, 10, -4, 4, 10, '#090b10'); px(c, 11, -3, 2, 8, '#64748b');
+      px(c, 11, 6, 2, fl, '#ff7b00');
+    }
+
+    // === 2. ALL-WHITE PORCELAIN BOWL, TANK & ANIMATED FLUSH HANDLE ===
+    const handleJiggle = Math.sin(phase * 1.6) > 0.5 ? 1 : 0;
+    px(c, -11, -7, 7, 13, '#090b10'); px(c, -10, -6, 5, 11, porcelain); px(c, -10, -6, 5, 2, '#fff');
+    px(c, -9, -3 + handleJiggle, 3, 2, '#475569'); // jiggling flush handle!
+
+    px(c, -9, 1, 18, 7, '#090b10'); px(c, -8, 2, 16, 5, porcelain); px(c, -8, 2, 16, 2, '#fff');
+    px(c, -7, 7, 14, 4, '#090b10'); px(c, -6, 8, 12, 2, shade);
+    px(c, -5, 10, 10, 4, '#090b10'); px(c, -4, 11, 8, 2, porcelain);
+    px(c, -7, 13, 14, 2, '#090b10');
+
+    // === 3. ARTICULATED NECK & HEAD (tilts, darts eyes, laughs/chomps!) ===
+    c.save();
+    c.translate(1, 1);
+    c.rotate(headTilt);
+
+    // Neck
+    px(c, -3, -3, 6, 5, '#090b10'); px(c, -2, -2, 4, 4, skin);
+    // Head
+    px(c, -6, -15, 13, 13, '#090b10'); px(c, -5, -14, 11, 11, skin);
+    // Hair (white hair for Chief Scientist Mech, dark slicked hair for classic Skibidi Toilets!)
+    px(c, -6, -16, 13, 4, '#090b10');
+    px(c, -5, -15, 11, 2, eDef.special === 'scimech' ? '#e2e8f0' : '#2b1c14');
+    // Ears
+    px(c, -7, -10, 2, 4, '#090b10'); px(c, -6, -9, 1, 2, skin);
+    px(c, 6, -10, 2, 4, '#090b10'); px(c, 6, -9, 1, 2, skin);
+
+    // Darting wide eyes / sunglasses / G-Man glowing laser eyes
+    const eyeLook = Math.sin(t * 4 + phase) > 0.3 ? 1 : 0;
+    if (eDef.gmanVer === 3) {
+      // G-Man 3.0: YELLOW sunglasses!
+      px(c, -5, -11, 11, 4, '#090b10');
+      px(c, -4, -10, 4, 2, '#ffea00');
+      px(c, 1, -10, 4, 2, '#ffea00');
+      px(c, -3, -10, 2, 1, '#fff59d');
+    } else if (eDef.glasses) {
+      px(c, -4, -11, 10, 4, '#090b10'); px(c, -3, -10, 3, 1, '#64748b');
+    } else if (eDef.gman) {
+      px(c, -4, -11, 4, 4, '#090b10'); px(c, -3, -10, 2, 2, '#ffea00');
+      px(c, 2, -11, 4, 4, '#090b10');  px(c, 3, -10, 2, 2, '#ffea00');
+    } else {
+      px(c, -4, -11, 4, 4, '#090b10'); px(c, -3, -10, 3, 3, '#fff'); px(c, -2 + eyeLook, -9, 1, 1, '#090b10');
+      px(c, 2, -11, 4, 4, '#090b10');  px(c, 2, -10, 3, 3, '#fff');  px(c, 3 + eyeLook, -9, 1, 1, '#090b10');
+    }
+
+    // Animated grinning toothy mouth!
+    px(c, -4, -6, 9, 4 + jawOpen, '#090b10');
+    px(c, -3, -5, 7, 2, '#fff');
+    if (jawOpen) px(c, -3, -3, 7, 1, '#e2e8f0');
+
+    // Helmet / G-Man canonical laser mounts (NO invented crowns! porcelain stays all white!)
+    if (eDef.armor) {
+      px(c, -7, -17, 15, 5, '#090b10'); px(c, -6, -16, 13, 3, '#64748b');
+    } else if (eDef.gmanVer === 2) {
+      // G-Man 2.0: 1 laser cannon on each side (2 total)
+      px(c, -11, -3, 4, 4, '#090b10'); px(c, -10, -2, 2, 2, '#475569'); px(c, -10, -1, 2, 1, '#ffea00');
+      px(c, 8, -3, 4, 4, '#090b10');   px(c, 9, -2, 2, 2, '#475569');   px(c, 9, -1, 2, 1, '#ffea00');
+    } else if (eDef.gmanVer === 3) {
+      // G-Man 3.0: headphones + 3 laser cannons on EACH side (6 total!)
+      px(c, -8, -12, 3, 5, '#090b10'); px(c, -7, -11, 1, 3, '#94a3b8');
+      px(c, 6, -12, 3, 5, '#090b10');  px(c, 7, -11, 1, 3, '#94a3b8');
+      for (const ly of [-6, -1, 4]) {
+        // Left side laser cannon
+        px(c, -13, ly, 5, 3, '#090b10'); px(c, -12, ly + 1, 3, 1, '#475569'); px(c, -13, ly + 1, 1, 1, '#ffea00');
+        // Right side laser cannon
+        px(c, 9, ly, 5, 3, '#090b10');   px(c, 10, ly + 1, 3, 1, '#475569');  px(c, 13, ly + 1, 1, 1, '#ffea00');
+      }
+    } else if (eDef.gmanVer === 4) {
+      // G-Man 4.0: heavy armored headset + 4 laser cannons + yellow chest core (NO crown!)
+      px(c, -8, -12, 3, 6, '#090b10'); px(c, -7, -11, 1, 4, '#334155');
+      px(c, 6, -12, 3, 6, '#090b10');  px(c, 7, -11, 1, 4, '#334155');
+      // 2 heavy laser cannons per side (4 total)
+      for (const ly of [-6, 1]) {
+        px(c, -14, ly, 6, 5, '#090b10'); px(c, -13, ly + 1, 4, 3, '#334155'); px(c, -13, ly + 2, 2, 1, '#ffea00');
+        px(c, 9, ly, 6, 5, '#090b10');   px(c, 10, ly + 1, 4, 3, '#334155');  px(c, 12, ly + 2, 2, 1, '#ffea00');
+      }
+      // Yellow energy core on front rim
+      px(c, -3, 2, 6, 4, '#090b10'); px(c, -2, 3, 4, 2, '#ffea00');
+    } else if (eDef.gman) {
+      // G-Man 1.0: pure classic white porcelain + glowing yellow eyes (NO crown!)
+    } else if (eDef.special === 'chainsaw') {
+      // Canon steel chainsaw blade + dark visor (NO purple crown!)
+      const sp = Math.floor(t * 22) % 2;
+      px(c, -5, -11, 11, 3, '#090b10'); px(c, -4, -10, 9, 1, '#64748b');
+      px(c, 8, -3, 10, 4, '#090b10'); px(c, 9, -2, 8, 2, sp ? '#e2e8f0' : '#94a3b8');
+      px(c, 16, -4, 2, 6, '#090b10'); px(c, 17, -3, 1, 4, sp ? '#f8fafc' : '#64748b');
+    } else if (eDef.special === 'police') {
+      // Navy police cap + gold badge + flashing red/blue siren on back tank!
+      const fl = Math.floor(t * 10) % 2;
+      px(c, -7, -18, 15, 4, '#090b10'); px(c, -6, -17, 13, 2, '#1e3a8a');
+      px(c, -1, -17, 2, 2, '#facc15');
+      px(c, -11, -10, 5, 3, '#090b10');
+      px(c, -10, -9, 2, 1, fl ? '#ef4444' : '#3b82f6');
+      px(c, -8, -9, 2, 1, fl ? '#3b82f6' : '#ef4444');
+    } else if (eDef.special === 'astro') {
+      // Canon Astro Toilet: sleek dark helmet + glowing red visor + orange warp halo ring!
+      px(c, -14, 0, 28, 2, '#f97316');
+      px(c, -7, -18, 15, 5, '#090b10'); px(c, -6, -17, 13, 3, '#1e293b');
+      px(c, -5, -11, 11, 3, '#090b10'); px(c, -4, -10, 9, 1, '#ff2d3d');
+    } else if (eDef.special === 'scimech') {
+      // Scientist Mech: red goggles + side claws + mini TV chest!
+      px(c, -5, -11, 10, 3, '#090b10'); px(c, -4, -10, 3, 1, '#ff3b5c'); px(c, 1, -10, 3, 1, '#ff3b5c');
+      px(c, -13, -3, 5, 4, '#090b10'); px(c, -12, -2, 3, 2, '#db2777');
+      px(c, 9, -3, 5, 4, '#090b10');   px(c, 10, -2, 3, 2, '#db2777');
+      px(c, -4, 3, 8, 4, '#090b10');   px(c, -3, 4, 6, 2, '#c084fc');
+    } else if (eDef.gman) {
+      px(c, -5, -18, 11, 3, '#ffd43b');
+      px(c, -4, -17, 2, 1, '#ff3b5c'); px(c, 3, -17, 2, 1, '#ff3b5c');
+    }
+    c.restore();
+
+    if (state.hitFlash > 0) {
+      c.globalAlpha = 0.45; px(c, -10, -14, 20, 28, '#fff');
+    }
+    if (state.slowTimer > 0) {
+      c.globalAlpha = 0.35; px(c, -10, -14, 20, 28, '#c77dff');
+    }
+    c.restore();
+  }
+
+  /* ====== Persistence ====== */
+  const lsInt = (k, d) => { try { const v = localStorage.getItem(k); const n = parseInt(v, 10); return Number.isFinite(n) ? n : d; } catch { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, String(v)); } catch {} };
+
+  const progress = {
+    coins: lsInt('ttdr_coins', 60),
+    cleared: lsInt('ttdr_cleared', 0),
+    bestWave: lsInt('ttdr_best_wave', 0),
+    muted: lsInt('ttdr_mute', 0) === 1,
+    speed3: lsInt('ttdr_speed3', 0) === 1,
+    cheat: lsInt('ttdr_cheat', 0) === 1,
+    adminPin: (function(){ try { const p = localStorage.getItem('ttdr_pin'); return (!p || p === 'disabled') ? 'disabled-guest-mode' : p; } catch { return 'disabled-guest-mode'; } })(),
+    lv: {},
+    owned: [],
+    equipped: []
+  };
+  DECK.forEach(id => { progress.lv[id] = lsInt(`ttdr_lv_${id}`, 1); });
+  try {
+    const rawO = JSON.parse(localStorage.getItem('ttdr_owned') || 'null');
+    if (Array.isArray(rawO)) {
+      const cleanO = [...new Set(rawO.filter(id => DECK.includes(id)))];
+      progress.owned = cleanO.includes('basic') ? cleanO : ['basic', ...cleanO];
+    } else {
+      progress.owned = ['basic'];
+    }
+  } catch { progress.owned = ['basic']; }
+  const saveOwned = () => { try { localStorage.setItem('ttdr_owned', JSON.stringify(progress.owned)); } catch {} };
+
+  try {
+    const raw = JSON.parse(localStorage.getItem('ttdr_eq') || 'null');
+    if (Array.isArray(raw)) {
+      const clean = raw.filter(id => DECK.includes(id) && progress.owned.includes(id));
+      progress.equipped = clean.length ? clean : ['basic'];
+    } else {
+      progress.equipped = ['basic'];
+    }
+  } catch { progress.equipped = ['basic']; }
+  const saveEq = () => { try { localStorage.setItem('ttdr_eq', JSON.stringify(progress.equipped)); } catch {} };
+
+  const tHpMult = id => 1 + ((progress.lv[id] || 1) - 1) * 0.22;
+  const tDmgMult = id => 1 + ((progress.lv[id] || 1) - 1) * 0.18;
+  const tUpgCost = id => 35 + ((progress.lv[id] || 1) - 1) * 45;
+
+  /* ====== Layered Realistic Web Audio SFX Engine ====== */
+  let audioCtx = null, noiseBuf = null;
+  function ensureAudio() {
+    if (progress.muted) return null;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!audioCtx) {
+      try {
+        audioCtx = new AC();
+        // Prebuild 1s white noise buffer for realistic water, static, jet, explosions & shutter clicks
+        noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      } catch { return null; }
+    }
+    if (audioCtx.state === 'suspended') { try { audioCtx.resume(); } catch {} }
+    return audioCtx;
+  }
+  function tone(type, f1, f2, dur, vol = 0.06, delay = 0) {
+    const a = ensureAudio(); if (!a) return;
+    const t0 = a.currentTime + delay;
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(Math.max(25, f1), t0);
+    if (f1 !== f2) o.frequency.exponentialRampToValueAtTime(Math.max(25, f2), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(a.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function noise(filterType, freq1, freq2, dur, vol = 0.05, q = 1.2, delay = 0) {
+    const a = ensureAudio(); if (!a || !noiseBuf) return;
+    const t0 = a.currentTime + delay;
+    const src = a.createBufferSource(); src.buffer = noiseBuf;
+    const f = a.createBiquadFilter(); f.type = filterType; f.Q.value = q;
+    f.frequency.setValueAtTime(Math.max(40, freq1), t0);
+    if (freq1 !== freq2) f.frequency.exponentialRampToValueAtTime(Math.max(40, freq2), t0 + dur);
+    const g = a.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f); f.connect(g); g.connect(a.destination);
+    src.start(t0); src.stop(t0 + dur + 0.02);
+  }
+  const sfx = {
+    // Realistic toilet flush swoosh + porcelain bubble pop
+    spawn: () => {
+      noise('bandpass', 420, 1200, 0.16, 0.055, 2.2);
+      noise('lowpass', 900, 260, 0.22, 0.04, 1.0, 0.06);
+      tone('sine', 240, 520, 0.08, 0.035);
+    },
+    // Jetpack thruster ignition whoosh
+    jet: () => {
+      noise('bandpass', 900, 380, 0.24, 0.065, 1.4);
+      tone('sawtooth', 140, 75, 0.2, 0.03);
+    },
+    // Cameraman mechanical shutter click + crisp snap
+    camShot: () => {
+      noise('highpass', 2400, 1400, 0.035, 0.04, 1.5);
+      tone('square', 680, 180, 0.04, 0.018);
+    },
+    // Speakerman heavy subwoofer bass punch!
+    spkBlast: () => {
+      tone('sine', 150, 42, 0.16, 0.09);
+      tone('triangle', 220, 90, 0.12, 0.035);
+      noise('lowpass', 500, 160, 0.1, 0.025, 1.0);
+    },
+    // TV Man CRT static crackle + electric zap
+    tvZap: () => {
+      noise('bandpass', 3200, 1100, 0.11, 0.045, 3.0);
+      tone('sawtooth', 480, 190, 0.09, 0.022);
+      tone('square', 960, 360, 0.06, 0.012, 0.02);
+    },
+    // Heavy laser / plasma beam
+    laser: () => {
+      tone('sawtooth', 880, 160, 0.14, 0.032);
+      tone('sine', 440, 85, 0.16, 0.03);
+      noise('bandpass', 1800, 500, 0.1, 0.02, 2.0);
+    },
+    // Toilet porcelain bash / bite
+    toiletHit: () => {
+      noise('bandpass', 720, 280, 0.07, 0.04, 1.8);
+      tone('triangle', 190, 72, 0.07, 0.045);
+    },
+    // G-Man eye laser beam
+    gmanLaser: () => {
+      tone('sawtooth', 520, 95, 0.22, 0.045);
+      tone('square', 260, 62, 0.24, 0.03);
+      noise('bandpass', 1200, 300, 0.16, 0.03, 1.6);
+    },
+    // Full layered tower explosion!
+    explode: () => {
+      noise('lowpass', 950, 90, 0.36, 0.11, 0.8);
+      tone('sine', 130, 32, 0.3, 0.12);
+      noise('bandpass', 2200, 600, 0.18, 0.045, 1.4, 0.04);
+    },
+    // Epic G-Man boss brass horn braaam
+    boss: () => {
+      tone('sawtooth', 78, 52, 0.58, 0.09);
+      tone('sawtooth', 156, 104, 0.54, 0.045);
+      noise('lowpass', 480, 110, 0.5, 0.07, 1.0);
+    },
+    hitBase: () => {
+      noise('lowpass', 1100, 160, 0.24, 0.09, 0.9);
+      tone('sawtooth', 175, 50, 0.22, 0.085);
+    },
+    upg: () => {
+      tone('triangle', 440, 440, 0.09, 0.06);
+      tone('triangle', 554, 554, 0.09, 0.055, 0.06);
+      tone('triangle', 659, 659, 0.12, 0.06, 0.12);
+      tone('triangle', 880, 880, 0.18, 0.055, 0.18);
+    },
+    win: () => [523,659,784,1046].forEach((f,i) => {
+      tone('triangle', f, f, 0.26, 0.065, i * 0.09);
+      tone('sine', f * 1.5, f * 1.5, 0.22, 0.025, i * 0.09 + 0.03);
+    })
+  };
+
+  /* ====== DOM Refs ====== */
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const boardWrap = document.getElementById('boardWrap');
+  const hudUnits = document.getElementById('hudUnits');
+  const hudBaseHp = document.getElementById('hudBaseHp');
+  const hudTimer = document.getElementById('hudTimer');
+  const bossBar = document.getElementById('bossBar');
+  const bossBarName = document.getElementById('bossBarName');
+  const bossBarHp = document.getElementById('bossBarHp');
+  const bossBarFill = document.getElementById('bossBarFill');
+  const hudEnergy = document.getElementById('hudEnergy');
+  const hudCoins = document.getElementById('hudCoins');
+  const hudTowers = document.getElementById('hudTowers');
+  const energyBarFill = document.getElementById('energyBarFill');
+  const btnEnergyUpg = document.getElementById('btnEnergyUpg');
+  const btnSpeed = document.getElementById('btnSpeed');
+  const btnMute = document.getElementById('btnMute');
+  const toastEl = document.getElementById('toast');
+  const dockGrid = document.getElementById('dockGrid');
+  const appEl = document.getElementById('app');
+  const menuOverlay = document.getElementById('menuOverlay');
+  const modeOverlay = document.getElementById('modeOverlay');
+  const invOverlay = document.getElementById('invOverlay');
+  const invCoins = document.getElementById('invCoins');
+  const invDeckBar = document.getElementById('invDeckBar');
+  const invList = document.getElementById('invList');
+  const invCountText = document.getElementById('invCountText');
+  const menuCoins = document.getElementById('menuCoins');
+  const mapList = document.getElementById('mapList');
+  const labOverlay = document.getElementById('labOverlay');
+  const labCoins = document.getElementById('labCoins');
+  const labList = document.getElementById('labList');
+  const gachaOverlay = document.getElementById('gachaOverlay');
+  const gachaCoins = document.getElementById('gachaCoins');
+  const gachaResult = document.getElementById('gachaResult');
+  const resultOverlay = document.getElementById('resultOverlay');
+  const resTitle = document.getElementById('resTitle');
+  const resDesc = document.getElementById('resDesc');
+  const resReward = document.getElementById('resReward');
+
+  const logoCanvases = [
+    [document.getElementById('logoToil').getContext('2d'), 'toilet', TOILETS.basic],
+    [document.getElementById('logoCam').getContext('2d'), 'ally', UNITS.u_cam],
+    [document.getElementById('logoSpk').getContext('2d'), 'ally', UNITS.u_spk],
+    [document.getElementById('logoTv').getContext('2d'), 'ally', UNITS.u_tv]
+  ];
+  logoCanvases.forEach(([c]) => c.imageSmoothingEnabled = false);
+
+  /* ====== Persistent Dock Buttons (Zero-drop mobile tapping!) ====== */
+  let dockUI = {};
+  function buildDockOnce() {
+    dockGrid.innerHTML = '';
+    dockUI = {};
+    const list = progress.equipped.length ? progress.equipped : ['basic'];
+    list.forEach(type => {
+      const def = TOILETS[type];
+      const b = document.createElement('button');
+      b.className = 'rev-btn' + (def.boss ? ' boss' : '');
+      b.innerHTML = `
+        <span class="rev-cd-mask"></span>
+        <span class="rev-cd-bar"></span>
+        <span class="slot-lv">Lv.${progress.lv[type]}</span>
+        <canvas width="32" height="36"></canvas>
+        <span class="slot-name">${def.name}</span>
+        <span class="slot-cost">⚡${def.cost}</span>
+      `;
+      b.addEventListener('pointerdown', ev => {
+        ev.preventDefault();
+        ensureAudio();
+        spawnToilet(type);
+      });
+      dockGrid.appendChild(b);
+      const iconCtx = b.querySelector('canvas').getContext('2d');
+      iconCtx.imageSmoothingEnabled = false;
+      drawArticulatedToilet(iconCtx, def, 16, 20, 0, { facing: 1, phase: 0, recoil: 0 });
+      dockUI[type] = {
+        btn: b,
+        lv: b.querySelector('.slot-lv'),
+        bar: b.querySelector('.rev-cd-bar'),
+        mask: b.querySelector('.rev-cd-mask'),
+        iconCtx
+      };
+    });
+  }
+
+  function updateDockState(t) {
+    const list = progress.equipped.length ? progress.equipped : ['basic'];
+    list.forEach((type, idx) => {
+      const def = TOILETS[type], ui = dockUI[type];
+      if (!ui) return;
+      ui.lv.textContent = `Lv.${progress.lv[type]}`;
+      // Live mini animation on dock portrait too!
+      ui.iconCtx.clearRect(0, 0, 32, 36);
+      drawArticulatedToilet(ui.iconCtx, def, 16, 20, t, { facing: 1, phase: t * 5 + idx, recoil: 0 });
+
+      if (!battle) {
+        ui.btn.classList.remove('locked-look');
+        ui.bar.style.width = '0%'; ui.mask.style.transform = 'scaleY(0)';
+        return;
+      }
+      const cd = battle.cds[type] || 0;
+      const ratio = cd > 0 ? Math.min(1, cd / def.cd) : 0;
+      const bossActive = battle.units.some(u => u.def.bossUnit);
+      const bossBlocked = def.bossUnit && bossActive;
+      ui.bar.style.width = `${ratio * 100}%`;
+      ui.mask.style.transform = `scaleY(${bossBlocked ? 1 : ratio})`;
+      ui.lv.textContent = bossBlocked ? '👑출격중' : `Lv.${progress.lv[type]}`;
+      ui.btn.classList.toggle('locked-look', cd > 0 || battle.energy < def.cost || bossBlocked);
+    });
+  }
+
+  /* ====== Game State ====== */
+  let screen = 'menu', selectedMapIdx = 0, speedMult = 1, toastTimer = 0, battle = null;
+  let ambients = Array.from({ length: 18 }, () => ({ x: Math.random() * 480, y: Math.random() * 360, sp: 8 + Math.random() * 14, sz: 2 + Math.floor(Math.random() * 2) }));
+
+  function showToast(msg, danger = false) {
+    toastEl.textContent = msg; toastEl.classList.toggle('danger', danger);
+    toastEl.classList.add('show'); toastTimer = 1.6;
+  }
+
+  function resizeBoard() {
+    const r = boardWrap.getBoundingClientRect();
+    const scale = Math.min(r.width / (COLS * TILE), r.height / (ROWS * TILE));
+    canvas.style.width = `${Math.floor(COLS * TILE * scale)}px`;
+    canvas.style.height = `${Math.floor(ROWS * TILE * scale)}px`;
+  }
+  window.addEventListener('resize', resizeBoard);
+  resizeBoard();
+
+  function makeBattle(mapIdx) {
+    const map = MAPS[mapIdx];
+    const p = buildPathTiles(map.path);
+    const b = {
+      map, pathTiles: p.tiles, pathSet: p.set,
+      wave: 1,
+      timeLeft: map.timeLimit || 150,
+      hp: map.baseHp, maxHp: map.baseHp,
+      energy: 140, energyMax: 420, energyLv: 1, energyRate: 28,
+      cds: {}, units: [], towers: [],
+      shots: [], beams: [], rings: [], fx: [], particles: [], floats: [],
+      shake: 0, nextUid: 1
+    };
+    map.defenders.forEach(([uid, tx, ty]) => {
+      const def = UNITS[uid]; if (!def) return;
+      b.towers.push({
+        uid: b.nextUid++, def, tx, ty,
+        x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2,
+        hp: def.hp || 120, maxHp: def.hp || 120, hitFlash: 0,
+        cdTimer: Math.random() * 0.5,
+        recoil: 0, facing: -1, flashTimer: 0, punchTimer: 0,
+        phase: Math.random() * 6.28
+      });
+    });
+    return b;
+  }
+
+  function spawnToilet(type) {
+    if (screen !== 'battle' || !battle) return;
+    const def = TOILETS[type]; if (!def) return;
+    if (def.bossUnit && battle.units.some(u => u.def.bossUnit)) {
+      showToast('👑 보스는 전장에 1마리만 출격 가능!', true);
+      return;
+    }
+    if (!progress.cheat) {
+      if ((battle.cds[type] || 0) > 0 || battle.energy < def.cost) return;
+      battle.energy -= def.cost;
+      battle.cds[type] = def.cd;
+    } else {
+      battle.energy = battle.energyMax;
+      battle.cds[type] = 0;
+    }
+    const st = battle.pathTiles[0];
+    const maxHp = Math.round(def.hp * tHpMult(type));
+    battle.units.push({
+      uid: battle.nextUid++, def, type,
+      x: st.x * TILE + TILE / 2, y: st.y * TILE + TILE / 2,
+      pathIdx: 1, progress: 0, facing: 1,
+      hp: maxHp, maxHp,
+      dmg: Math.round(def.dmg * tDmgMult(type)),
+      atkCd: 0.25,
+      slowTimer: 0, slowAmt: 0, hitFlash: 0, recoil: 0, phase: Math.random() * 6
+    });
+    spawnParticles(st.x * TILE + TILE / 2, st.y * TILE + TILE / 2, '#f8fafc', 6);
+    if (window.__TTD_ON_LOCAL_SPAWN__) window.__TTD_ON_LOCAL_SPAWN__(type, progress.lv[type] || 1);
+    if (def.bossUnit) { sfx.boss(); battle.shake = 12; showToast(`👑 보스 [${def.name}] 강림!!`, true); }
+    else if (def.jet) sfx.jet();
+    else sfx.spawn();
+  }
+
+  function spawnParticles(x, y, color, count) {
+    if (!battle || battle.particles.length > 90) return;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2, spd = 25 + Math.random() * 75;
+      battle.particles.push({
+        x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 24,
+        sz: 2 + Math.floor(Math.random() * 3), color,
+        life: 0.25 + Math.random() * 0.28, maxLife: 0.53
+      });
+    }
+  }
+
+  function loseBattle() {
+    screen = 'result';
+    sfx.explode();
+    resTitle.textContent = '패배! 시간 초과 ⏳';
+    resTitle.style.color = '#ff6b6b';
+    resDesc.textContent = battle.map.endless
+      ? `무한 챌린지 W${battle.wave}에서 시간이 다 됐어요! (최고 W${progress.bestWave})`
+      : `제한 시간 안에 ${battle.map.name} 기지를 부수지 못했어요. 강화·뽑기 후 다시 도전!`;
+    resReward.textContent = '+0 C';
+    syncHUD(); resultOverlay.classList.remove('hidden');
+  }
+
+  function updateBattle(dt) {
+    if (battle.shake > 0) battle.shake = Math.max(0, battle.shake - dt * 32);
+    battle.timeLeft -= dt;
+    if (battle.timeLeft <= 0) {
+      battle.timeLeft = 0;
+      loseBattle();
+      return;
+    }
+    battle.energy = progress.cheat ? battle.energyMax : Math.min(battle.energyMax, battle.energy + battle.energyRate * dt);
+    Object.keys(battle.cds).forEach(k => { if (battle.cds[k] > 0) battle.cds[k] = progress.cheat ? 0 : Math.max(0, battle.cds[k] - dt); });
+
+    for (let i = battle.units.length - 1; i >= 0; i--) {
+      const e = battle.units[i];
+      e.phase += dt * (7 + e.def.speed * 3.5);
+      if (e.hitFlash > 0) e.hitFlash -= dt;
+      if (e.recoil > 0) e.recoil = Math.max(0, e.recoil - dt * 6);
+      if (e.slowTimer > 0) e.slowTimer -= dt; else e.slowAmt = 0;
+
+      if (e.def.jet && Math.random() < dt * 16) {
+        battle.particles.push({ x: e.x - e.facing * 10, y: e.y + 4, vx: -e.facing * 20, vy: 12, sz: 3, color: Math.random() < 0.5 ? '#ff7b00' : '#ffd43b', life: 0.18, maxLife: 0.18 });
+      }
+
+      if (e.atkCd > 0) e.atkCd -= dt;
+      // Toilets STOP in place to fight nearby Alliance defender towers!
+      const atkRange = e.def.gman ? 2.6 * TILE : 1.75 * TILE;
+      const nearTw = battle.towers.length > 0
+        ? battle.towers.find(tw => Math.hypot(tw.x - e.x, tw.y - e.y) <= atkRange)
+        : null;
+      if (nearTw) {
+        e.facing = nearTw.x >= e.x ? 1 : -1;
+        if (e.atkCd <= 0) {
+          e.atkCd = e.def.gman ? 0.65 : 0.95;
+          e.recoil = -0.7; // lunge forward!
+          const twDmg = Math.max(10, Math.round(e.dmg * (e.def.gman ? 0.88 : 0.78)));
+          nearTw.hp -= twDmg; nearTw.hitFlash = 0.1; nearTw.recoil = 0.6;
+          spawnParticles(nearTw.x, nearTw.y - 4, e.def.gman ? '#ffea00' : '#f8fafc', e.def.gman ? 6 : 3);
+          if (e.def.gman) {
+            sfx.gmanLaser();
+            battle.beams.push({ x1: e.x + e.facing * 6, y1: e.y - 16, x2: nearTw.x, y2: nearTw.y - 6, color: '#ffea00', life: 0.16 });
+          } else {
+            sfx.toiletHit();
+            battle.shots.push({ x: e.x, y: e.y - 8, tx: nearTw.x, ty: nearTw.y - 4, color: '#fde047', life: 0.08 });
+          }
+          if (nearTw.hp <= 0) {
+            sfx.explode();
+            const tidx = battle.towers.indexOf(nearTw);
+            if (tidx >= 0) battle.towers.splice(tidx, 1);
+            battle.energy = Math.min(battle.energyMax, battle.energy + 25);
+            battle.shake = 6;
+            spawnParticles(nearTw.x, nearTw.y - 4, nearTw.def.accent, 14);
+            battle.rings.push({ x: nearTw.x, y: nearTw.y, r: 4, maxR: 32, color: '#ffd43b', life: 0.28, maxLife: 0.28 });
+            battle.floats.push({ x: nearTw.x, y: nearTw.y - 18, text: '격파! +25⚡', color: '#ffd43b', life: 0.85 });
+          }
+        }
+        // Stay still while fighting this tower!
+        continue;
+      }
+
+      const tgt = battle.pathTiles[e.pathIdx];
+      const basePt = battle.pathTiles[battle.pathTiles.length - 1];
+      const bx = basePt.x * TILE + TILE / 2, by = basePt.y * TILE + TILE / 2;
+      const baseAtkRange = e.def.gman ? 2.25 * TILE : 1.45 * TILE;
+      if (!tgt || Math.hypot(bx - e.x, by - e.y) <= baseAtkRange) {
+        // Stay right in front of the Alliance base and ATTACK IT (never disappear into it!)
+        e.facing = bx >= e.x ? 1 : -1;
+        if (e.atkCd <= 0) {
+          e.atkCd = e.def.gman ? 0.68 : 0.85;
+          e.recoil = -0.8;
+          battle.hp -= e.dmg; battle.shake = 7; sfx.hitBase();
+          battle.energy = Math.min(battle.energyMax, battle.energy + Math.round(e.dmg * 0.25));
+          spawnParticles(bx, by - 4, e.def.gman ? '#ffea00' : '#38d9ff', 7);
+          if (e.def.gman) {
+            battle.beams.push({ x1: e.x + e.facing * 6, y1: e.y - 16, x2: bx, y2: by - 6, color: '#ffea00', life: 0.16 });
+          } else {
+            battle.shots.push({ x: e.x, y: e.y - 8, tx: bx, ty: by - 6, color: '#fde047', life: 0.08 });
+          }
+          battle.rings.push({ x: bx, y: by, r: 4, maxR: 28, color: '#ff8c1a', life: 0.25, maxLife: 0.25 });
+          battle.floats.push({ x: bx, y: by - 16, text: `-${e.dmg}`, color: '#ffd43b', life: 0.65 });
+          if (battle.hp <= 0) { battle.hp = 0; endBattle(); return; }
+        }
+        continue;
+      }
+      const tx = tgt.x * TILE + TILE / 2, ty = tgt.y * TILE + TILE / 2;
+      const dx = tx - e.x, dy = ty - e.y, dist = Math.hypot(dx, dy);
+      if (Math.abs(dx) > 1) e.facing = dx > 0 ? 1 : -1;
+      const spd = e.def.speed * TILE * (1 - e.slowAmt) * dt;
+      if (dist <= spd) { e.x = tx; e.y = ty; e.pathIdx++; }
+      else { e.x += (dx / dist) * spd; e.y += (dy / dist) * spd; }
+      e.progress = e.pathIdx + (1 - Math.min(1, dist / TILE));
+    }
+
+    for (const tw of battle.towers) {
+      tw.phase += dt * 3.4;
+      if (tw.hitFlash > 0) tw.hitFlash -= dt;
+      if (tw.recoil > 0) tw.recoil = Math.max(0, tw.recoil - dt * 6);
+      if (tw.flashTimer > 0) tw.flashTimer -= dt;
+      if (tw.punchTimer > 0) tw.punchTimer = Math.max(0, tw.punchTimer - dt);
+      if (tw.cdTimer > 0) tw.cdTimer -= dt;
+      if (tw.cdTimer > 0) continue;
+
+      const cands = battle.units.filter(e => Math.hypot(e.x - tw.x, e.y - tw.y) <= tw.def.rng * TILE);
+      if (cands.length === 0) continue;
+      cands.sort((a, b) => b.progress - a.progress);
+      const tgt = cands[0];
+      const ang = Math.atan2(tgt.y - tw.y, tgt.x - tw.x);
+      tw.facing = tgt.x >= tw.x ? 1 : -1;
+      tw.cdTimer = tw.def.cd; tw.recoil = 1; tw.flashTimer = 0.12;
+
+      const hit = en => {
+        en.hp -= tw.def.dmg; en.hitFlash = 0.09; en.recoil = 0.85;
+        if (tw.def.slow) { en.slowTimer = 1.6; en.slowAmt = Math.max(en.slowAmt, tw.def.slow); }
+        spawnParticles(en.x, en.y - 4, tw.def.accent, 4);
+      };
+
+      if (tw.def.kind === 'laser') {
+        sfx.laser();
+        battle.beams.push({ x1: tw.x + tw.facing * 14, y1: tw.y - 4, x2: tgt.x, y2: tgt.y, color: tw.def.accent, life: 0.16 });
+        hit(tgt);
+      } else if (tw.def.kind === 'wave') {
+        // Speakerman directional acoustic SOUNDWAVE ARCS!
+        sfx.spkBlast();
+        battle.fx.push({ type: 'wave', x: tw.x, y: tw.y - 10, ang, color: tw.def.accent, r: 8, maxR: (tw.def.aoeR || 1.1) * TILE + 18, life: 0.28, maxLife: 0.28 });
+        const r = (tw.def.aoeR || 1.1) * TILE;
+        battle.units.forEach(en => { if (Math.hypot(en.x - tgt.x, en.y - tgt.y) <= r) hit(en); });
+      } else if (tw.def.kind === 'screen') {
+        // TV Man glowing HYPNOSIS SCREEN CONE!
+        sfx.tvZap();
+        battle.fx.push({ type: 'cone', x: tw.x + tw.facing * 6, y: tw.y - 14, ang, color: tw.def.accent, len: Math.hypot(tgt.x - tw.x, tgt.y - tw.y) + 14, life: 0.28, maxLife: 0.28 });
+        battle.rings.push({ x: tgt.x, y: tgt.y, r: 3, maxR: 26, color: tw.def.accent, life: 0.24, maxLife: 0.24 });
+        hit(tgt);
+      } else {
+        // Normal / Large / Ninja Cameraman authentic MELEE PUNCH!
+        tw.punchTimer = 0.16;
+        sfx.camShot();
+        battle.fx.push({ type: 'punch', x: tgt.x, y: tgt.y - 4, color: '#fff', life: 0.16, maxLife: 0.16 });
+        hit(tgt);
+      }
+    }
+
+    for (let i = battle.units.length - 1; i >= 0; i--) {
+      const e = battle.units[i];
+      if (e.hp <= 0) {
+        spawnParticles(e.x, e.y - 4, '#f8fafc', e.def.boss ? 22 : 10);
+        spawnParticles(e.x, e.y - 8, e.def.head, 4);
+        if (e.def.boss) { battle.shake = 12; battle.rings.push({ x: e.x, y: e.y, r: 5, maxR: 54, color: '#ffd43b', life: 0.4, maxLife: 0.4 }); }
+        battle.units.splice(i, 1);
+      }
+    }
+    for (let i = battle.shots.length - 1; i >= 0; i--) { battle.shots[i].life -= dt; if (battle.shots[i].life <= 0) battle.shots.splice(i, 1); }
+    for (let i = battle.beams.length - 1; i >= 0; i--) { battle.beams[i].life -= dt; if (battle.beams[i].life <= 0) battle.beams.splice(i, 1); }
+    for (let i = battle.rings.length - 1; i >= 0; i--) { const rg = battle.rings[i]; rg.life -= dt; rg.r = rg.maxR * (1 - rg.life / rg.maxLife); if (rg.life <= 0) battle.rings.splice(i, 1); }
+    for (let i = battle.fx.length - 1; i >= 0; i--) {
+      const f = battle.fx[i]; f.life -= dt;
+      if (f.type === 'wave') f.r = f.maxR * (1 - f.life / f.maxLife);
+      if (f.life <= 0) battle.fx.splice(i, 1);
+    }
+    for (let i = battle.particles.length - 1; i >= 0; i--) {
+      const pt = battle.particles[i]; pt.life -= dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 120 * dt;
+      if (pt.life <= 0) battle.particles.splice(i, 1);
+    }
+    for (let i = battle.floats.length - 1; i >= 0; i--) { const fl = battle.floats[i]; fl.life -= dt; fl.y -= 28 * dt; if (fl.life <= 0) battle.floats.splice(i, 1); }
+  }
+
+  function buildEndlessDefenders(wave) {
+    const slots = [
+      [1,3],[3,2],[5,3],[5,5],[7,6],[8,4],[10,3],[3,5],[7,2],[10,1],[8,6],[4,1],[11,4],[9,5]
+    ];
+    const count = Math.min(slots.length, 6 + Math.floor(wave * 1.1));
+    const list = [];
+    for (let i = 0; i < count; i++) {
+      let id = 'u_cam';
+      if (wave >= 6 && i >= count - 3) id = ['u_uttm','u_utc','u_utsm'][i % 3];
+      else if (wave >= 3 && i >= count - 2) id = ['u_tcam','u_tspk','u_ttv'][i % 3];
+      else if (wave >= 2 && i % 2 === 0) id = ['u_bigcam','u_bigspk','u_bigtv','u_laser'][i % 4];
+      else id = ['u_cam','u_spk','u_tv','u_ninja'][i % 4];
+      const u = UNITS[id];
+      const mult = 1 + (wave - 1) * 0.24;
+      list.push({
+        uid: battle.nextUid++, u,
+        x: slots[i][0] * TILE + TILE / 2, y: slots[i][1] * TILE + TILE / 2,
+        hp: Math.round(u.hp * mult), maxHp: Math.round(u.hp * mult),
+        dmg: Math.round(u.dmg * mult),
+        cd: 0.25 + Math.random() * 0.3, facing: -1, recoil: 0, punchTimer: 0, hitFlash: 0, phase: Math.random() * 6
+      });
+    }
+    return list;
+  }
+
+  function endBattle() {
+    if (battle.map.endless) {
+      const w = battle.wave || 1;
+      const gain = 40 + w * 25;
+      progress.coins += gain;
+      lsSet('ttdr_coins', progress.coins);
+      if (w > progress.bestWave) { progress.bestWave = w; lsSet('ttdr_best_wave', progress.bestWave); }
+      battle.wave = w + 1;
+      battle.timeLeft = battle.map.timeLimit || 90;
+      const nextHp = 450 + battle.wave * 280;
+      battle.hp = nextHp; battle.maxHp = nextHp;
+      battle.towers = buildEndlessDefenders(battle.wave);
+      battle.energy = Math.min(battle.energyMax, battle.energy + 180);
+      battle.shake = 12;
+      sfx.win();
+      showToast(`♾️ W${w} 돌파! +${gain}C · 다음 W${battle.wave}!`);
+      syncHUD();
+      return;
+    }
+    screen = 'result';
+    const gain = battle.map.reward;
+    progress.coins += gain; lsSet('ttdr_coins', progress.coins);
+    if (selectedMapIdx + 1 > progress.cleared) { progress.cleared = selectedMapIdx + 1; lsSet('ttdr_cleared', progress.cleared); }
+    let dropMsg = '';
+    if (battle.map.id === 'insane' && Math.random() < 0.10) {
+      if (!progress.owned.includes('iutsm')) {
+        progress.owned.push('iutsm'); saveOwned();
+        if (progress.equipped.length < 6) { progress.equipped.push('iutsm'); saveEq(); buildDockOnce(); }
+        dropMsg = ' ⚡ 10% 시크릿 드랍: 업글 감염 타이탄SPK 획득!!';
+      } else if ((progress.lv.iutsm || 1) < 10) {
+        progress.lv.iutsm = (progress.lv.iutsm || 1) + 1;
+        lsSet('ttdr_lv_iutsm', progress.lv.iutsm);
+        dropMsg = ` ⚡ 중복 드랍: 업글 감염 타이탄SPK Lv.${progress.lv.iutsm}↑!`;
+      } else {
+        progress.coins += 500; lsSet('ttdr_coins', progress.coins);
+        dropMsg = ' ⚡ 만렙 중복 드랍: +500C 보너스!';
+      }
+      sfx.boss();
+    } else {
+      sfx.win();
+    }
+    resTitle.textContent = dropMsg ? '시크릿 대박!! ⚡' : '돌파 성공! 🚽';
+    resTitle.style.color = dropMsg ? '#38e8ff' : '#4dff88';
+    resDesc.textContent = `${battle.map.name} 연합 기지를 완전히 무너뜨렸어요!${dropMsg}`;
+    resReward.textContent = `+${gain} C`;
+    syncHUD(); resultOverlay.classList.remove('hidden');
+  }
+
+  function renderBoard(t) {
+    const map = battle ? battle.map : MAPS[selectedMapIdx];
+    ctx.save();
+    if (battle && battle.shake > 0) ctx.translate((Math.random() - 0.5) * battle.shake, (Math.random() - 0.5) * battle.shake);
+
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        ctx.fillStyle = (x + y) % 2 === 0 ? map.grass[0] : map.grass[1];
+        ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+        // Bright daytime city plaza & sidewalk details
+        if (map.theme === 'city') {
+          const isRoadAdj = battle ? (battle.pathSet.has(`${x-1},${y}`) || battle.pathSet.has(`${x+1},${y}`) || battle.pathSet.has(`${x},${y-1}`) || battle.pathSet.has(`${x},${y+1}`)) : false;
+          if (isRoadAdj) {
+            ctx.fillStyle = '#ddd7cb';
+            ctx.fillRect(x * TILE + 1, y * TILE + 1, TILE - 2, TILE - 2);
+            ctx.fillStyle = '#cbc4b6';
+            ctx.fillRect(x * TILE + 1, y * TILE + 19, TILE - 2, 1);
+            ctx.fillRect(x * TILE + 19, y * TILE + 1, 1, TILE - 2);
+          } else {
+            ctx.fillStyle = 'rgba(255,255,255,0.12)';
+            ctx.fillRect(x * TILE + 6, y * TILE + 6, 4, 2);
+            // Cute pixel trees & buildings on empty park corners
+            const h = (x * 13 + y * 7) % 11;
+            if (h === 0) {
+              ctx.fillStyle = '#5c4033'; ctx.fillRect(x * TILE + 17, y * TILE + 22, 6, 10);
+              ctx.fillStyle = '#2d7a36'; ctx.fillRect(x * TILE + 10, y * TILE + 9, 20, 14);
+              ctx.fillStyle = '#4caf50'; ctx.fillRect(x * TILE + 12, y * TILE + 7, 16, 10);
+            } else if (h === 3) {
+              // Pastel city building roof block
+              ctx.fillStyle = '#8b9eb3'; ctx.fillRect(x * TILE + 4, y * TILE + 4, 32, 32);
+              ctx.fillStyle = '#b4c5d8'; ctx.fillRect(x * TILE + 6, y * TILE + 6, 28, 22);
+              ctx.fillStyle = '#60a5fa';
+              ctx.fillRect(x * TILE + 9, y * TILE + 10, 6, 5);
+              ctx.fillRect(x * TILE + 25, y * TILE + 10, 6, 5);
+              ctx.fillRect(x * TILE + 9, y * TILE + 19, 6, 5);
+              ctx.fillRect(x * TILE + 25, y * TILE + 19, 6, 5);
+            }
+          }
+        } else {
+          ctx.fillStyle = 'rgba(255,255,255,0.06)';
+          ctx.fillRect(x * TILE + ((x * 7 + y * 5) % 28), y * TILE + ((x * 11 + y * 3) % 28), 3, 3);
+        }
+      }
+    }
+
+    const pTiles = battle ? battle.pathTiles : buildPathTiles(map.path).tiles;
+    pTiles.forEach((pt, idx) => {
+      ctx.fillStyle = map.curb; ctx.fillRect(pt.x * TILE, pt.y * TILE, TILE, TILE);
+      ctx.fillStyle = map.road; ctx.fillRect(pt.x * TILE + 3, pt.y * TILE + 3, TILE - 6, TILE - 6);
+      if (map.theme === 'city' && idx > 0 && idx % 6 === 0) {
+        // Crosswalk stripes!
+        ctx.fillStyle = '#f1f5f9';
+        for (let s = 0; s < 4; s++) ctx.fillRect(pt.x * TILE + 6, pt.y * TILE + 7 + s * 7, 28, 3);
+      } else {
+        ctx.fillStyle = map.theme === 'city' ? '#fde047' : 'rgba(255,212,59,0.55)';
+        ctx.fillRect(pt.x * TILE + 16, pt.y * TILE + 18, 8, 4);
+      }
+    });
+
+    const st = pTiles[0], en = pTiles[pTiles.length - 1];
+    ctx.fillStyle = '#090b10'; ctx.fillRect(st.x * TILE + 1, st.y * TILE + 1, TILE - 2, TILE - 2);
+    ctx.fillStyle = '#991b1b'; ctx.fillRect(st.x * TILE + 3, st.y * TILE + 3, TILE - 6, TILE - 6);
+    const pr = 6 + Math.sin(t * 7) * 2.5;
+    ctx.fillStyle = '#ff8c1a'; ctx.fillRect(st.x * TILE + 20 - pr, st.y * TILE + 20 - pr, pr * 2, pr * 2);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center';
+    ctx.fillText('소환', st.x * TILE + 20, st.y * TILE + 23);
+
+    ctx.fillStyle = '#090b10'; ctx.fillRect(en.x * TILE + 1, en.y * TILE + 1, TILE - 2, TILE - 2);
+    ctx.fillStyle = '#0d47a1'; ctx.fillRect(en.x * TILE + 3, en.y * TILE + 3, TILE - 6, TILE - 6);
+    ctx.fillStyle = `rgba(56,217,255,${0.4 + Math.sin(t * 5) * 0.2})`;
+    ctx.fillRect(en.x * TILE + 7, en.y * TILE + 7, TILE - 14, TILE - 14);
+    ctx.fillStyle = '#fff'; ctx.fillText('기지', en.x * TILE + 20, en.y * TILE + 23);
+
+    if (battle) {
+      const bw = 36, ratio = Math.max(0, battle.hp / battle.maxHp);
+      ctx.fillStyle = '#090b10'; ctx.fillRect(en.x * TILE + 2, en.y * TILE - 7, bw, 6);
+      ctx.fillStyle = '#38d9ff'; ctx.fillRect(en.x * TILE + 3, en.y * TILE - 6, (bw - 2) * ratio, 4);
+
+      battle.towers.forEach(tw => {
+        drawArticulatedAlliance(ctx, tw.def, tw.x, tw.y + 1, t, tw);
+        if (tw.hp < tw.maxHp) {
+          const w = Math.max(20, 22 * tw.def.size);
+          ctx.fillStyle = '#090b10'; ctx.fillRect(tw.x - w / 2, tw.y - 26 * tw.def.size, w, 4);
+          ctx.fillStyle = '#38d9ff'; ctx.fillRect(tw.x - w / 2 + 1, tw.y - 26 * tw.def.size + 1, (w - 2) * Math.max(0, tw.hp / tw.maxHp), 2);
+        }
+      });
+
+      [...battle.units].sort((a, b) => a.y - b.y).forEach(e => {
+        drawArticulatedToilet(ctx, e.def, e.x, e.y + 1, t, e);
+        if (e.hp < e.maxHp) {
+          const w = Math.max(18, 22 * e.def.size);
+          ctx.fillStyle = '#090b10'; ctx.fillRect(e.x - w / 2, e.y - 24 * e.def.size, w, 4);
+          ctx.fillStyle = e.def.boss ? '#ffd43b' : '#4dff88';
+          ctx.fillRect(e.x - w / 2 + 1, e.y - 24 * e.def.size + 1, (w - 2) * Math.max(0, e.hp / e.maxHp), 2);
+        }
+      });
+
+      battle.shots.forEach(sh => { ctx.strokeStyle = sh.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sh.x, sh.y); ctx.lineTo(sh.tx, sh.ty); ctx.stroke(); });
+      battle.beams.forEach(bm => {
+        ctx.strokeStyle = bm.color; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(bm.x1, bm.y1); ctx.lineTo(bm.x2, bm.y2); ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bm.x1, bm.y1); ctx.lineTo(bm.x2, bm.y2); ctx.stroke();
+      });
+      battle.rings.forEach(rg => { ctx.save(); ctx.globalAlpha = rg.life / rg.maxLife; ctx.strokeStyle = rg.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); });
+      battle.fx.forEach(f => {
+        ctx.save();
+        const a = Math.max(0, f.life / f.maxLife);
+        if (f.type === 'wave') {
+          ctx.translate(f.x, f.y); ctx.rotate(f.ang); ctx.globalAlpha = a;
+          [0, 10, 20].forEach(off => {
+            const rr = Math.max(4, f.r - off);
+            ctx.strokeStyle = f.color; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(0, 0, rr, -0.58, 0.58); ctx.stroke();
+          });
+        } else if (f.type === 'cone') {
+          ctx.translate(f.x, f.y); ctx.rotate(f.ang); ctx.globalAlpha = a * 0.55;
+          ctx.fillStyle = f.color;
+          ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(f.len, -24); ctx.lineTo(f.len, 24); ctx.lineTo(0, 4); ctx.closePath(); ctx.fill();
+          ctx.globalAlpha = a * 0.85; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(f.len, 0); ctx.stroke();
+        } else if (f.type === 'punch') {
+          ctx.translate(f.x, f.y); ctx.globalAlpha = a;
+          ctx.strokeStyle = '#38d9ff'; ctx.lineWidth = 2.5;
+          for (let k = 0; k < 6; k++) {
+            const pa = (k / 6) * Math.PI * 2;
+            ctx.beginPath(); ctx.moveTo(Math.cos(pa) * 4, Math.sin(pa) * 4); ctx.lineTo(Math.cos(pa) * (15 * (1 - a) + 7), Math.sin(pa) * (15 * (1 - a) + 7)); ctx.stroke();
+          }
+          ctx.fillStyle = '#fff'; ctx.fillRect(-3, -3, 6, 6);
+        }
+        ctx.restore();
+      });
+      battle.particles.forEach(pt => { ctx.save(); ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife); ctx.fillStyle = pt.color; ctx.fillRect(pt.x, pt.y, pt.sz, pt.sz); ctx.restore(); });
+      battle.floats.forEach(fl => {
+        ctx.save(); ctx.globalAlpha = Math.max(0, fl.life); ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#000'; ctx.fillText(fl.text, fl.x + 1, fl.y + 1);
+        ctx.fillStyle = fl.color; ctx.fillText(fl.text, fl.x, fl.y); ctx.restore();
+      });
+    }
+
+    ambients.forEach(a => {
+      a.y -= a.sp * 0.016; if (a.y < 0) a.y = 360;
+      ctx.fillStyle = map.theme === 'volcano' ? 'rgba(255,140,26,0.5)' : 'rgba(255,255,255,0.16)';
+      ctx.fillRect(a.x, a.y, a.sz, a.sz);
+    });
+    ctx.restore();
+  }
+
+  const btnBuySpeed3 = document.getElementById('btnBuySpeed3');
+  const coinHTML = n => `<span class="coin-ico">C</span> ${n}`;
+  function syncHUD() {
+    appEl.classList.toggle('in-menu', screen === 'menu');
+    menuCoins.innerHTML = coinHTML(progress.coins);
+    invCoins.innerHTML = coinHTML(progress.coins);
+    labCoins.innerHTML = coinHTML(progress.coins);
+    gachaCoins.innerHTML = coinHTML(progress.coins);
+    hudCoins.innerHTML = coinHTML(progress.coins);
+    if (btnBuySpeed3) {
+      if (progress.speed3) {
+        btnBuySpeed3.textContent = '⚡ 3배속 보유 ✓';
+        btnBuySpeed3.classList.remove('gold');
+        btnBuySpeed3.classList.add('lime');
+        btnBuySpeed3.disabled = true;
+      } else {
+        btnBuySpeed3.textContent = '⚡ 3배속 (1000C)';
+        btnBuySpeed3.classList.remove('lime');
+        btnBuySpeed3.classList.add('gold');
+        btnBuySpeed3.disabled = false;
+      }
+    }
+    if (battle) {
+      hudUnits.textContent = battle.map.endless ? `♾️ W${battle.wave}` : `병력 ${battle.units.length}`;
+      hudBaseHp.textContent = `기지 ${Math.max(0, Math.ceil(battle.hp))}`;
+      if (hudTimer) {
+        const tl = Math.max(0, Math.ceil(battle.timeLeft || 0));
+        const mm = Math.floor(tl / 60), ss = String(tl % 60).padStart(2, '0');
+        hudTimer.textContent = `⏳ ${mm}:${ss}`;
+        hudTimer.classList.toggle('danger', tl <= 20);
+      }
+      if (bossBar) {
+        const activeBoss = battle.units.find(u => u.def.bossUnit);
+        if (activeBoss && screen === 'battle') {
+          bossBar.classList.remove('hidden');
+          bossBarName.textContent = `👑 ${activeBoss.def.name}`;
+          bossBarHp.textContent = `${Math.max(0, Math.ceil(activeBoss.hp)).toLocaleString()} / ${Math.ceil(activeBoss.maxHp).toLocaleString()}`;
+          bossBarFill.style.width = `${Math.max(0, Math.min(100, (activeBoss.hp / activeBoss.maxHp) * 100))}%`;
+        } else {
+          bossBar.classList.add('hidden');
+        }
+      }
+      hudEnergy.textContent = `⚡ ${Math.floor(battle.energy)}/${battle.energyMax}`;
+      energyBarFill.style.width = `${Math.min(100, (battle.energy / battle.energyMax) * 100)}%`;
+      hudTowers.textContent = `연합 ${battle.towers.length}기`;
+      const upgCost = 100 + (battle.energyLv - 1) * 90;
+      btnEnergyUpg.disabled = battle.energyLv >= 6 || battle.energy < upgCost;
+      btnEnergyUpg.textContent = battle.energyLv >= 6 ? '충전 MAX' : `⚡충전↑ ${upgCost}`;
+    }
+  }
+
+  function renderMaps() {
+    mapList.innerHTML = '';
+    const icons = [TOILETS.basic, TOILETS.bucket, TOILETS.gman, TOILETS.gman4, TOILETS.gman3];
+    const classes = ['easy', 'med', 'hard', 'insane', 'endless'];
+    MAPS.forEach((m, idx) => {
+      const b = document.createElement('button');
+      b.className = `map-card ${classes[idx] || 'easy'}` + (idx === selectedMapIdx ? ' selected' : '');
+      const rewardLine = m.endless
+        ? `<div style="color:#ffd43b;font-weight:900">40+W×25 C</div><div style="font-size:8.5px">최고 W${progress.bestWave}</div>`
+        : `<div style="color:#ffd43b;font-weight:900">${coinHTML(m.reward)}</div><div style="font-size:8.5px">타워 ${m.defenders.length}기</div>`;
+      b.innerHTML = `
+        <canvas width="32" height="38"></canvas>
+        <div>
+          <div class="map-name">${m.diff}</div>
+          <div class="map-meta">${m.name}</div>
+        </div>
+        <div class="map-reward-box">
+          <div>${m.endless ? '웨이브 보상' : '승리 보상'}</div>
+          ${rewardLine}
+        </div>
+      `;
+      const mc = b.querySelector('canvas').getContext('2d'); mc.imageSmoothingEnabled = false;
+      drawArticulatedToilet(mc, icons[idx] || TOILETS.basic, 16, 20, 0, { facing: 1, phase: 0, recoil: 0 });
+      b.addEventListener('click', () => { selectedMapIdx = idx; renderMaps(); });
+      mapList.appendChild(b);
+    });
+  }
+
+  /* ====== Index (도감: All 14 Toilets + All 13 Alliance Units!) ====== */
+  const indexOverlay = document.getElementById('indexOverlay');
+  const idxList = document.getElementById('idxList');
+  const tabIdxToilet = document.getElementById('tabIdxToilet');
+  const tabIdxAlly = document.getElementById('tabIdxAlly');
+  const KIND_LABEL = { punch: '펀치', wave: '음파', screen: '스크린', laser: '레이저' };
+  function renderIndex(isAlly = false) {
+    tabIdxToilet.classList.toggle('active', !isAlly);
+    tabIdxAlly.classList.toggle('active', isAlly);
+    idxList.innerHTML = '';
+    if (!isAlly) {
+      DECK.forEach(id => {
+        const d = TOILETS[id], owned = progress.owned.includes(id), lv = progress.lv[id] || 1;
+        const hp = Math.round(d.hp * tHpMult(id));
+        const dmg = Math.round(d.dmg * tDmgMult(id));
+        const card = document.createElement('div');
+        card.className = 'idx-card';
+        card.innerHTML = `
+          <canvas width="40" height="46"></canvas>
+          <div class="idx-info">
+            <div class="idx-title">${d.name}</div>
+            <div>${RARITY_NAME[id] || ''} · ${owned ? `✅ Lv.${lv}` : '🔒 미보유'}</div>
+            <div>HP ${hp} · 공격 ${dmg}</div>
+            <div>속도 ${d.speed} · ⚡${d.cost} · ${d.cd}s</div>
+          </div>
+        `;
+        const c = card.querySelector('canvas').getContext('2d'); c.imageSmoothingEnabled = false;
+        drawArticulatedToilet(c, d, 20, 24, 0, { facing: 1, phase: 0, recoil: 0 });
+        idxList.appendChild(card);
+      });
+    } else {
+      Object.values(UNITS).forEach(u => {
+        const card = document.createElement('div');
+        card.className = 'idx-card';
+        card.innerHTML = `
+          <canvas width="40" height="46"></canvas>
+          <div class="idx-info">
+            <div class="idx-title">${u.name}</div>
+            <div>타입: ${KIND_LABEL[u.kind] || u.kind}</div>
+            <div>HP ${u.hp} · 공격 ${u.dmg}</div>
+            <div>사거리 ${u.rng} · 공속 ${u.cd}s</div>
+          </div>
+        `;
+        const c = card.querySelector('canvas').getContext('2d'); c.imageSmoothingEnabled = false;
+        drawArticulatedAlliance(c, { ...u, size: Math.min(1.28, u.size * 0.78) }, 20, 25, 0, { facing: 1, phase: 0, recoil: 0 });
+        idxList.appendChild(card);
+      });
+    }
+  }
+  document.getElementById('btnOpenIndex').addEventListener('click', () => { renderIndex(false); indexOverlay.classList.remove('hidden'); });
+  document.getElementById('btnCloseIndex').addEventListener('click', () => indexOverlay.classList.add('hidden'));
+  tabIdxToilet.addEventListener('click', () => renderIndex(false));
+  tabIdxAlly.addEventListener('click', () => renderIndex(true));
+
+  function renderLab() {
+    labList.innerHTML = '';
+    DECK.forEach(id => {
+      const d = TOILETS[id], owned = progress.owned.includes(id);
+      const lv = progress.lv[id] || 1, cost = tUpgCost(id), maxed = lv >= 10;
+      const card = document.createElement('div');
+      card.className = 'lab-circle-card' + (owned ? '' : ' locked-card');
+      card.innerHTML = `
+        <div class="rarity-ring ${id}">
+          <canvas width="32" height="36"></canvas>
+          ${owned ? '<span class="ring-check">✓</span>' : ''}
+        </div>
+        <div class="lab-name">${d.name}<br>${owned ? `Lv.${lv}` : '🔒 미보유'}</div>
+        <button class="px-btn gold lab-buy" ${!owned || maxed || progress.coins < cost ? 'disabled' : ''}>${!owned ? '잠김' : maxed ? 'MAX' : `${coinHTML(cost)}`}</button>
+      `;
+      const lc = card.querySelector('canvas').getContext('2d'); lc.imageSmoothingEnabled = false;
+      drawArticulatedToilet(lc, d, 16, 20, 0, { facing: 1, phase: 0, recoil: 0 });
+      card.querySelector('.lab-buy').addEventListener('click', () => {
+        if (!owned || maxed || progress.coins < cost) return;
+        progress.coins -= cost; progress.lv[id] = lv + 1;
+        lsSet('ttdr_coins', progress.coins); lsSet(`ttdr_lv_${id}`, progress.lv[id]);
+        sfx.upg(); syncHUD(); renderLab();
+      });
+      labList.appendChild(card);
+    });
+  }
+
+  const RARITY_NAME = {
+    basic: '일반', glasses: '고급', fast: '희귀',
+    bucket: '영웅', mutant: '전설', gman: '신화',
+    gman2: '신화', gman3: '초월', itspk: '초월',
+    chainsaw: '에픽', police: '레전드', astro: '미틱', scimech: '신화', gman4: '초월', iutsm: '시크릿'
+  };
+  function renderInventory() {
+    invCountText.textContent = `보유 ${progress.owned.length}/${DECK.length} · 덱 ${progress.equipped.length}/6`;
+    invDeckBar.innerHTML = '';
+    for (let i = 0; i < 6; i++) {
+      const id = progress.equipped[i];
+      const slot = document.createElement('div');
+      slot.className = 'inv-slot' + (id ? ' filled' : '');
+      if (id) {
+        slot.innerHTML = `<canvas width="28" height="32"></canvas><div style="font-size:7px;color:#fff;text-shadow:1px 1px 0 #000">${TOILETS[id].name.slice(0, 4)}</div>`;
+        const sc = slot.querySelector('canvas').getContext('2d'); sc.imageSmoothingEnabled = false;
+        drawArticulatedToilet(sc, TOILETS[id], 14, 17, 0, { facing: 1, phase: 0, recoil: 0 });
+      } else {
+        slot.innerHTML = `<div style="font-size:10px;color:rgba(255,255,255,0.5)">+</div>`;
+      }
+      invDeckBar.appendChild(slot);
+    }
+
+    invList.innerHTML = '';
+    DECK.forEach(id => {
+      const d = TOILETS[id], owned = progress.owned.includes(id), lv = progress.lv[id] || 1;
+      const isEq = owned && progress.equipped.includes(id);
+      const hp = Math.round(d.hp * tHpMult(id));
+      const dmg = Math.round(d.dmg * tDmgMult(id));
+      const card = document.createElement('div');
+      card.className = 'lab-circle-card' + (owned ? '' : ' locked-card');
+      card.innerHTML = `
+        <div class="rarity-ring ${id}">
+          <canvas width="32" height="36"></canvas>
+          ${isEq ? '<span class="ring-check">✓</span>' : ''}
+        </div>
+        <div class="lab-name">${d.name}<br>${RARITY_NAME[id] || ''} · ${owned ? `Lv.${lv}` : '🔒'}</div>
+        <div class="inv-stat">HP ${hp} · 공격 ${dmg}<br>⚡${d.cost}</div>
+        <button class="px-btn inv-toggle ${isEq ? 'eq' : ''}" ${!owned ? 'disabled' : ''}>${!owned ? '뽑기 획득' : isEq ? '장착됨 ✓' : '장착'}</button>
+      `;
+      const ic = card.querySelector('canvas').getContext('2d'); ic.imageSmoothingEnabled = false;
+      drawArticulatedToilet(ic, d, 16, 20, 0, { facing: 1, phase: 0, recoil: 0 });
+      card.querySelector('.inv-toggle').addEventListener('click', () => {
+        if (!owned) return;
+        if (isEq) {
+          if (progress.equipped.length <= 1) { showToast('최소 1기는 장착해야 해요!', true); return; }
+          progress.equipped = progress.equipped.filter(x => x !== id);
+        } else {
+          if (progress.equipped.length >= 6) { showToast('최대 6기까지 장착돼요!', true); return; }
+          progress.equipped.push(id);
+        }
+        saveEq(); buildDockOnce(); renderInventory();
+      });
+      invList.appendChild(card);
+    });
+  }
+
+  document.getElementById('btnOpenInv').addEventListener('click', () => {
+    syncHUD(); renderInventory(); invOverlay.classList.remove('hidden');
+  });
+  document.getElementById('btnCloseInv').addEventListener('click', () => {
+    invOverlay.classList.add('hidden'); syncHUD();
+  });
+
+  document.getElementById('btnOpenMode').addEventListener('click', () => {
+    renderMaps();
+    modeOverlay.classList.remove('hidden');
+  });
+  document.getElementById('btnCloseMode').addEventListener('click', () => {
+    modeOverlay.classList.add('hidden');
+  });
+
+  window.__TTD_COOP__ = {
+    getMapIdx: () => selectedMapIdx,
+    startMatch: (mapIdx, label) => {
+      selectedMapIdx = Number(mapIdx) || 0;
+      ensureAudio(); buildDockOnce(); battle = makeBattle(selectedMapIdx); screen = 'battle';
+      modeOverlay.classList.add('hidden'); menuOverlay.classList.add('hidden'); resultOverlay.classList.add('hidden');
+      syncHUD(); showToast(label || '🤝 협동 출격 시작!');
+    },
+    remoteSpawn: (type, lv, by) => {
+      if (screen !== 'battle' || !battle) return;
+      const def = TOILETS[type]; if (!def) return;
+      const st = battle.pathTiles[0]; if (!st) return;
+      const mult = 1 + ((Number(lv) || 1) - 1) * 0.16;
+      const maxHp = Math.round(def.hp * mult);
+      battle.units.push({
+        uid: battle.nextUid++, def, type,
+        x: st.x * TILE + TILE / 2, y: st.y * TILE + TILE / 2,
+        pathIdx: 1, progress: 0, facing: 1,
+        hp: maxHp, maxHp, dmg: Math.round(def.dmg * mult),
+        atkCd: 0.25, slowTimer: 0, slowAmt: 0, hitFlash: 0, recoil: 0, phase: Math.random() * 6
+      });
+      spawnParticles(st.x * TILE + TILE / 2, st.y * TILE + TILE / 2, '#38bdf8', 7);
+      if (def.bossUnit) { sfx.boss(); battle.shake = 12; }
+      else sfx.spawn();
+      showToast('🤝 ' + by + '님: ' + def.name + ' 출격!');
+    }
+  };
+
+  document.getElementById('btnPlay').addEventListener('click', () => {
+    ensureAudio(); buildDockOnce(); battle = makeBattle(selectedMapIdx); screen = 'battle';
+    modeOverlay.classList.add('hidden'); menuOverlay.classList.add('hidden'); resultOverlay.classList.add('hidden');
+    syncHUD(); showToast('아래 토일렛을 눌러 기지를 부수세요!');
+  });
+  document.getElementById('btnHome').addEventListener('click', () => {
+    screen = 'menu'; battle = null; resultOverlay.classList.add('hidden');
+    menuOverlay.classList.remove('hidden'); syncHUD(); renderMaps();
+  });
+  document.getElementById('btnOpenLab').addEventListener('click', () => { syncHUD(); renderLab(); labOverlay.classList.remove('hidden'); });
+  document.getElementById('btnCloseLab').addEventListener('click', () => { labOverlay.classList.add('hidden'); syncHUD(); });
+
+  /* ====== Toilet Summon (Normal + Premium 500C Epic+) ====== */
+  const GACHA_RATES = [
+    ['gman3',   0.1, 'godly',  '초월 0.1%'],
+    ['itspk',   0.1, 'godly',  '초월 0.1%'],
+    ['gman2',   0.5, 'legend', '신화 0.5%'],
+    ['gman',    1.3, 'legend', '신화'],
+    ['mutant',  4.5, 'epic',   '전설'],
+    ['bucket',  8.5, 'rare',   '영웅'],
+    ['fast',   15.0, 'rare',   '희귀'],
+    ['glasses',22.0, '',       '고급'],
+    ['basic',  48.0, '',       '일반']
+  ];
+  const PREM_RATES = [
+    ['gman4',    4.0, 'godly',  '초월 4%'],
+    ['scimech',  8.0, 'legend', '신화 8%'],
+    ['astro',   18.0, 'legend', '미틱 18%'],
+    ['police',  30.0, 'rare',   '레전드 30%'],
+    ['chainsaw',40.0, 'epic',   '에픽 40%']
+  ];
+  function rollOne(pool = GACHA_RATES) {
+    let r = Math.random() * 100;
+    for (const [id, pct, cls, label] of pool) {
+      if (r < pct) return { id, cls, label };
+      r -= pct;
+    }
+    return { id: pool[pool.length - 1][0], cls: pool[pool.length - 1][2], label: pool[pool.length - 1][3] };
+  }
+  function doSummon(count, cost, pool = GACHA_RATES) {
+    if (progress.coins < cost) { showToast(`코인이 부족해요! (${cost} 코인 필요)`, true); return; }
+    ensureAudio();
+    progress.coins -= cost;
+    lsSet('ttdr_coins', progress.coins);
+    gachaResult.innerHTML = '';
+    let gotLegend = false;
+    for (let i = 0; i < count; i++) {
+      const pull = rollOne(pool);
+      const d = TOILETS[pull.id];
+      const wasOwned = progress.owned.includes(pull.id);
+      let note = '';
+      if (!wasOwned) {
+        progress.owned.push(pull.id);
+        saveOwned();
+        if (progress.equipped.length < 6) {
+          progress.equipped.push(pull.id);
+          saveEq();
+        }
+        note = 'NEW! 획득';
+      } else {
+        const curLv = progress.lv[pull.id] || 1;
+        if (curLv < 10) {
+          progress.lv[pull.id] = curLv + 1;
+          lsSet(`ttdr_lv_${pull.id}`, progress.lv[pull.id]);
+          note = `Lv.${progress.lv[pull.id]}↑`;
+        } else {
+          progress.coins += 15;
+          lsSet('ttdr_coins', progress.coins);
+          note = 'MAX +15C';
+        }
+      }
+      if (pull.cls === 'legend' || pull.cls === 'godly') gotLegend = true;
+      const card = document.createElement('div');
+      card.className = `gacha-card ${pull.cls}`;
+      card.style.animationDelay = `${i * 0.08}s`;
+      card.innerHTML = `
+        <span class="gacha-tag">${pull.label}</span>
+        <canvas width="32" height="36"></canvas>
+        <div style="font-size:9px">${d.name}</div>
+        <div style="font-size:8.5px;color:#4dff88">${note}</div>
+      `;
+      const cc = card.querySelector('canvas').getContext('2d'); cc.imageSmoothingEnabled = false;
+      drawArticulatedToilet(cc, d, 16, 20, 0, { facing: 1, phase: 0, recoil: 0 });
+      gachaResult.appendChild(card);
+    }
+    if (gotLegend) sfx.boss();
+    else if (count > 1) sfx.win();
+    else sfx.spawn();
+    buildDockOnce();
+    syncHUD();
+  }
+  document.getElementById('btnOpenGacha').addEventListener('click', () => { syncHUD(); gachaOverlay.classList.remove('hidden'); });
+  document.getElementById('btnCloseGacha').addEventListener('click', () => { gachaOverlay.classList.add('hidden'); syncHUD(); });
+  document.getElementById('btnRoll1').addEventListener('click', () => doSummon(1, 100, GACHA_RATES));
+  document.getElementById('btnRoll5').addEventListener('click', () => doSummon(5, 450, GACHA_RATES));
+  document.getElementById('btnRollPrem').addEventListener('click', () => doSummon(1, 500, PREM_RATES));
+
+  const tabNormal = document.getElementById('tabNormalGacha');
+  const tabPrem = document.getElementById('tabPremGacha');
+  const normalRatesCol = document.getElementById('normalRatesCol');
+  const premRatesCol = document.getElementById('premRatesCol');
+  const btnRoll1 = document.getElementById('btnRoll1');
+  const btnRoll5 = document.getElementById('btnRoll5');
+  const btnRollPrem = document.getElementById('btnRollPrem');
+  const gachaSubText = document.getElementById('gachaSubText');
+  function setGachaTab(isPrem) {
+    tabNormal.classList.toggle('active', !isPrem);
+    tabPrem.classList.toggle('active', isPrem);
+    normalRatesCol.style.display = isPrem ? 'none' : 'flex';
+    premRatesCol.style.display = isPrem ? 'flex' : 'none';
+    btnRoll1.style.display = isPrem ? 'none' : 'block';
+    btnRoll5.style.display = isPrem ? 'none' : 'block';
+    btnRollPrem.style.display = isPrem ? 'block' : 'none';
+    gachaSubText.textContent = isPrem ? '에픽 이상 전용 신규 5종 (1회 500C)' : '기본 소환 (1회 100C)';
+  }
+  tabNormal.addEventListener('click', () => setGachaTab(false));
+  tabPrem.addEventListener('click', () => setGachaTab(true));
+  document.getElementById('btnResMenu').addEventListener('click', () => {
+    resultOverlay.classList.add('hidden'); screen = 'menu'; battle = null;
+    menuOverlay.classList.remove('hidden'); syncHUD(); renderMaps();
+  });
+  document.getElementById('btnResRetry').addEventListener('click', () => {
+    battle = makeBattle(selectedMapIdx); screen = 'battle';
+    resultOverlay.classList.add('hidden'); syncHUD();
+  });
+  btnEnergyUpg.addEventListener('click', () => {
+    if (!battle || battle.energyLv >= 6) return;
+    const cost = 100 + (battle.energyLv - 1) * 90;
+    if (battle.energy < cost) return;
+    battle.energy -= cost; battle.energyLv++; battle.energyMax += 120; battle.energyRate += 14;
+    sfx.upg(); showToast(`⚡ 에너지 충전 Lv.${battle.energyLv}!`); syncHUD();
+  });
+  btnBuySpeed3.addEventListener('click', () => {
+    if (progress.speed3) return;
+    if (progress.coins < 1000) {
+      showToast('코인이 부족해요! (1000C 필요)', true);
+      return;
+    }
+    ensureAudio();
+    progress.coins -= 1000;
+    progress.speed3 = true;
+    lsSet('ttdr_coins', progress.coins);
+    lsSet('ttdr_speed3', 1);
+    speedMult = 3;
+    btnSpeed.textContent = '3x';
+    btnSpeed.classList.add('active');
+    sfx.win();
+    showToast('⚡ 3배속 영구 해금 완료!');
+    syncHUD();
+  });
+  btnSpeed.addEventListener('click', () => {
+    if (progress.speed3) {
+      speedMult = speedMult === 1 ? 2 : speedMult === 2 ? 3 : 1;
+    } else {
+      if (speedMult === 2) showToast('3배속은 로비에서 1000C로 해금할 수 있어요!');
+      speedMult = speedMult === 1 ? 2 : 1;
+    }
+    btnSpeed.textContent = `${speedMult}x`;
+    btnSpeed.classList.toggle('active', speedMult >= 2);
+  });
+  btnMute.addEventListener('click', () => {
+    progress.muted = !progress.muted; lsSet('ttdr_mute', progress.muted ? 1 : 0);
+    btnMute.textContent = progress.muted ? '🔇' : '🔊';
+  });
+
+  /* ====== Owner Admin Panel (PIN-gated) ====== */
+  const adminOverlay = document.getElementById('adminOverlay');
+  const adminPinBox = document.getElementById('adminPinBox');
+  const adminControls = document.getElementById('adminControls');
+  const adminPinInput = document.getElementById('adminPinInput');
+  const adminPinMsg = document.getElementById('adminPinMsg');
+  const btnAdmCheatToggle = document.getElementById('btnAdmCheatToggle');
+  let adminUnlocked = false;
+  function refreshAdminUI() {
+    adminPinBox.style.display = adminUnlocked ? 'none' : 'flex';
+    adminControls.style.display = adminUnlocked ? 'flex' : 'none';
+    btnAdmCheatToggle.textContent = progress.cheat ? '♾️ 무한에너지 ON' : '♾️ 무한에너지 OFF';
+    btnAdmCheatToggle.classList.toggle('green', progress.cheat);
+    btnAdmCheatToggle.classList.toggle('orange', !progress.cheat);
+  }
+  function openAdmin() {
+    adminPinMsg.textContent = '';
+    adminPinInput.value = '';
+    refreshAdminUI();
+    adminOverlay.classList.remove('hidden');
+  }
+  const btnIdChip = document.getElementById('btnIdChip');
+  const idOverlay = document.getElementById('idOverlay');
+  const idSetupInput = document.getElementById('idSetupInput');
+  const idSetupErr = document.getElementById('idSetupErr');
+  const partyOverlay = document.getElementById('partyOverlay');
+  const partyMyId = document.getElementById('partyMyId');
+  const partyNoneBox = document.getElementById('partyNoneBox');
+  const partyRoomBox = document.getElementById('partyRoomBox');
+  const partyCodeText = document.getElementById('partyCodeText');
+  const partyMemberList = document.getElementById('partyMemberList');
+
+  function getMyId() {
+    try { return sessionStorage.getItem('ttdr_my_id') || localStorage.getItem('ttdr_last_id') || ''; } catch { return ''; }
+  }
+  function setMyId(name) {
+    try { sessionStorage.setItem('ttdr_my_id', name); localStorage.setItem('ttdr_last_id', name); } catch {}
+    btnIdChip.textContent = `👤 ${name}`;
+    partyMyId.textContent = name;
+  }
+  function loadParty() {
+    try {
+      const p = JSON.parse(localStorage.getItem('ttdr_party') || 'null');
+      if (p && p.code && Array.isArray(p.members)) return p;
+    } catch {}
+    return null;
+  }
+  function saveParty(p) {
+    try {
+      if (p) localStorage.setItem('ttdr_party', JSON.stringify(p));
+      else localStorage.removeItem('ttdr_party');
+    } catch {}
+  }
+  function renderParty() {
+    const my = getMyId();
+    partyMyId.textContent = my || '-';
+    btnIdChip.textContent = my ? `👤 ${my}` : '👤 미설정';
+    const p = loadParty();
+    if (!p) {
+      partyNoneBox.style.display = 'flex';
+      partyRoomBox.style.display = 'none';
+      return;
+    }
+    partyNoneBox.style.display = 'none';
+    partyRoomBox.style.display = 'flex';
+    partyCodeText.textContent = p.code;
+    partyMemberList.innerHTML = '';
+    p.members.forEach((m, i) => {
+      const row = document.createElement('div');
+      row.className = 'party-member';
+      row.innerHTML = `<span>${i === 0 ? '👑 ' : '👤 '}${m}</span><span style="color:#ffd43b;font-size:9.5px">${i === 0 ? '방장' : '멤버'}</span>`;
+      partyMemberList.appendChild(row);
+    });
+  }
+  function openIdSetup() {
+    idSetupInput.value = getMyId();
+    idSetupErr.textContent = '';
+    idOverlay.classList.remove('hidden');
+  }
+  document.getElementById('btnIdSave').addEventListener('click', () => {
+    const name = idSetupInput.value.trim();
+    if (name.length < 2) { idSetupErr.textContent = '2자 이상 입력해 주세요!'; return; }
+    const old = getMyId();
+    setMyId(name);
+    const p = loadParty();
+    if (p && old) {
+      p.members = p.members.map(m => m === old ? name : m);
+      saveParty(p);
+    }
+    idOverlay.classList.add('hidden');
+    showToast(`👤 ${name}님 환영해요!`);
+    renderParty();
+  });
+  document.getElementById('btnOpenParty').addEventListener('click', () => { renderParty(); partyOverlay.classList.remove('hidden'); });
+  document.getElementById('btnIdChip').addEventListener('click', () => { renderParty(); partyOverlay.classList.remove('hidden'); });
+  document.getElementById('btnCloseParty').addEventListener('click', () => partyOverlay.classList.add('hidden'));
+  document.getElementById('btnEditMyId').addEventListener('click', () => { partyOverlay.classList.add('hidden'); openIdSetup(); });
+  document.getElementById('btnPartyCreate').addEventListener('click', () => {
+    const my = getMyId();
+    if (!my) { partyOverlay.classList.add('hidden'); openIdSetup(); return; }
+    const code = String(1000 + Math.floor(Math.random() * 9000));
+    saveParty({ code, members: [my] });
+    renderParty();
+    showToast(`파티 생성 완료! 코드: ${code}`);
+  });
+  document.getElementById('btnPartyJoin').addEventListener('click', () => {
+    const my = getMyId();
+    if (!my) { partyOverlay.classList.add('hidden'); openIdSetup(); return; }
+    const code = document.getElementById('partyJoinInput').value.trim();
+    if (code.length !== 4) { showToast('4자리 파티 코드를 입력해 주세요!', true); return; }
+    const cur = loadParty();
+    if (cur && cur.code === code) {
+      if (!cur.members.includes(my)) cur.members.push(my);
+      saveParty(cur);
+    } else {
+      saveParty({ code, members: [my] });
+    }
+    document.getElementById('partyJoinInput').value = '';
+    renderParty();
+    showToast(`파티(${code}) 참가 완료!`);
+  });
+  document.getElementById('btnPartyLeave').addEventListener('click', () => {
+    const my = getMyId();
+    const cur = loadParty();
+    if (cur) {
+      cur.members = cur.members.filter(m => m !== my);
+      saveParty(cur.members.length ? cur : null);
+    }
+    renderParty();
+    showToast('파티에서 나왔어요.');
+  });
+  document.getElementById('btnPartyPlay').addEventListener('click', () => {
+    partyOverlay.classList.add('hidden');
+    renderMaps();
+    modeOverlay.classList.remove('hidden');
+  });
+
+  // Initialize ID chip & prompt on first run if unset
+  if (!getMyId()) openIdSetup();
+  else renderParty();
+
+  document.getElementById('btnOpenAdmin').addEventListener('click', openAdmin);
+  document.getElementById('btnOpenAdminHud').addEventListener('click', openAdmin);
+  document.getElementById('btnCloseAdmin').addEventListener('click', () => {
+    adminOverlay.classList.add('hidden');
+    syncHUD();
+  });
+  document.getElementById('btnAdminUnlock').addEventListener('click', () => {
+    if (adminPinInput.value.trim() === progress.adminPin) {
+      adminUnlocked = true;
+      adminPinMsg.textContent = '';
+      refreshAdminUI();
+      sfx.upg();
+    } else {
+      adminPinMsg.textContent = 'PIN이 틀렸어요!';
+    }
+  });
+  function giveCoins(amount) {
+    const n = Math.floor(Number(amount));
+    if (!Number.isFinite(n) || n <= 0) return;
+    progress.coins += n;
+    lsSet('ttdr_coins', progress.coins);
+    sfx.win();
+    showToast(`💰 +${n.toLocaleString()}C 지급 완료!`);
+    syncHUD();
+  }
+  document.getElementById('btnAdmC500').addEventListener('click', () => giveCoins(500));
+  document.getElementById('btnAdmC5000').addEventListener('click', () => giveCoins(5000));
+  document.getElementById('btnAdmC50000').addEventListener('click', () => giveCoins(50000));
+  document.getElementById('btnAdmCGive').addEventListener('click', () => {
+    const v = document.getElementById('adminCoinCustom').value;
+    giveCoins(v);
+    document.getElementById('adminCoinCustom').value = '';
+  });
+  document.getElementById('btnAdmUnlockAll').addEventListener('click', () => {
+    progress.owned = [...DECK];
+    saveOwned();
+    sfx.boss();
+    showToast(`🔓 전 캐릭터 ${DECK.length}종 해금!`);
+    buildDockOnce();
+    if (!invOverlay.classList.contains('hidden')) renderInventory();
+    if (!labOverlay.classList.contains('hidden')) renderLab();
+  });
+  document.getElementById('btnAdmMaxLv').addEventListener('click', () => {
+    DECK.forEach(id => {
+      progress.lv[id] = 10;
+      lsSet(`ttdr_lv_${id}`, 10);
+    });
+    sfx.win();
+    showToast('⬆️ 전 캐릭터 Lv.10 만렙 완료!');
+    buildDockOnce();
+    if (!invOverlay.classList.contains('hidden')) renderInventory();
+    if (!labOverlay.classList.contains('hidden')) renderLab();
+  });
+  document.getElementById('btnAdmSpeed3').addEventListener('click', () => {
+    progress.speed3 = true;
+    lsSet('ttdr_speed3', 1);
+    speedMult = 3;
+    btnSpeed.textContent = '3x';
+    btnSpeed.classList.add('active');
+    sfx.upg();
+    showToast('⚡ 3배속 해금 완료!');
+    syncHUD();
+  });
+  btnAdmCheatToggle.addEventListener('click', () => {
+    progress.cheat = !progress.cheat;
+    lsSet('ttdr_cheat', progress.cheat ? 1 : 0);
+    refreshAdminUI();
+    showToast(progress.cheat ? '♾️ 무한 에너지 & 노쿨타임 ON!' : '무한 에너지 OFF');
+  });
+  document.getElementById('btnAdmInstantWin').addEventListener('click', () => {
+    if (screen !== 'battle' || !battle) {
+      showToast('전투 중에 눌러 주세요!', true);
+      return;
+    }
+    adminOverlay.classList.add('hidden');
+    battle.hp = 0;
+    battle.towers = [];
+    endBattle();
+  });
+  document.getElementById('btnAdmSetPin').addEventListener('click', () => {
+    const np = document.getElementById('adminNewPin').value.trim();
+    if (np.length < 4) { showToast('PIN은 4자리 이상으로 입력해 주세요!', true); return; }
+    progress.adminPin = np;
+    lsSet('ttdr_pin', np);
+    document.getElementById('adminNewPin').value = '';
+    showToast(`🔒 새 PIN 저장 완료!`);
+  });
+
+  let lastTs = performance.now();
+  function frame(ts) {
+    const t = ts * 0.001;
+    const rawDt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000)); lastTs = ts;
+    if (toastTimer > 0) { toastTimer -= rawDt; if (toastTimer <= 0) toastEl.classList.remove('show'); }
+
+    // Animate logo showcase characters on menu!
+    if (screen === 'menu') {
+      logoCanvases.forEach(([c, kind, def], idx) => {
+        c.clearRect(0, 0, 32, 38);
+        if (kind === 'toilet') drawArticulatedToilet(c, def, 16, 22, t, { facing: 1, phase: t * 6, recoil: 0 });
+        else drawArticulatedAlliance(c, def, 16, 22, t, { facing: 1, phase: t * 3.5 + idx, recoil: 0 });
+      });
+    }
+
+    if (screen === 'battle' && battle) {
+      updateBattle(rawDt * speedMult);
+      syncHUD();
+    }
+    updateDockState(t);
+    renderBoard(t);
+    requestAnimationFrame(frame);
+  }
+
+  btnMute.textContent = progress.muted ? '🔇' : '🔊';
+  buildDockOnce();
+  renderMaps();
+  syncHUD();
+  requestAnimationFrame(frame);
+})();
+</script>
+
+<style>
+#coopFab {
+  position: fixed; bottom: 14px; right: 14px; z-index: 9999;
+  background: linear-gradient(180deg, #38bdf8, #0284c7);
+  color: #fff; border: 2.5px solid #090b10; border-radius: 12px;
+  padding: 8px 12px; font-weight: 900; font-size: 12px;
+  box-shadow: 0 4px 0 #090b10; cursor: pointer;
+}
+#coopModal {
+  position: fixed; inset: 0; z-index: 10000;
+  background: rgba(5,8,15,0.78); display: none;
+  align-items: center; justify-content: center; padding: 16px;
+}
+#coopModal.open { display: flex; }
+.coop-card {
+  width: min(360px, 100%); background: linear-gradient(180deg, #e0f2fe, #bae6fd);
+  border: 3px solid #090b10; border-radius: 16px; padding: 16px;
+  box-shadow: 0 6px 0 #090b10; color: #0f172a; font-family: inherit;
+}
+.coop-row { display: flex; gap: 6px; margin-top: 8px; }
+.coop-input {
+  flex: 1; padding: 8px 10px; border: 2px solid #090b10; border-radius: 10px;
+  font-size: 13px; font-weight: 700; background: #fff; color: #0f172a;
+}
+.coop-btn {
+  padding: 8px 12px; border: 2px solid #090b10; border-radius: 10px;
+  font-weight: 900; font-size: 12px; cursor: pointer; box-shadow: 0 2px 0 #090b10;
+  background: #22c55e; color: #fff;
+}
+.coop-btn.blue { background: #0ea5e9; }
+.coop-btn.red { background: #ef4444; }
+.coop-list { margin-top: 10px; background: rgba(255,255,255,0.8); border: 2px solid #090b10; border-radius: 10px; padding: 8px; font-size: 12px; }
+</style>
+<button id="coopFab">🌐 실시간 멀티</button>
+<div id="coopModal">
+  <div class="coop-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div style="font-weight:900;font-size:15px;">🌐 실시간 협동 멀티</div>
+      <button id="coopClose" class="coop-btn red" style="padding:4px 9px;">✕</button>
+    </div>
+    <div id="coopStatus" style="font-size:11px;font-weight:800;margin-top:6px;color:#0369a1;">서버 연결 확인 중...</div>
+    <div class="coop-row">
+      <input id="coopName" class="coop-input" maxlength="12" placeholder="내 닉네임 (예: 온투)">
+    </div>
+    <div class="coop-row">
+      <button id="coopCreate" class="coop-btn blue" style="flex:1;">방 만들기</button>
+    </div>
+    <div class="coop-row">
+      <input id="coopCodeInput" class="coop-input" maxlength="4" inputmode="numeric" placeholder="4자리 방 코드">
+      <button id="coopJoin" class="coop-btn">입장</button>
+    </div>
+    <div class="coop-list" id="coopRoomBox" style="display:none;">
+      <div style="font-weight:900;font-size:13px;">방 코드: <span id="coopRoomCode" style="color:#dc2626;">----</span></div>
+      <div id="coopMembers" style="margin-top:4px;"></div>
+      <div class="coop-row" style="margin-top:8px;">
+        <button id="coopStart" class="coop-btn" style="flex:1;">▶ 같이 출격!</button>
+        <button id="coopLeave" class="coop-btn red">나가기</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  const fab = document.getElementById('coopFab');
+  const modal = document.getElementById('coopModal');
+  const statusEl = document.getElementById('coopStatus');
+  const nameEl = document.getElementById('coopName');
+  const codeEl = document.getElementById('coopCodeInput');
+  const roomBox = document.getElementById('coopRoomBox');
+  const roomCodeEl = document.getElementById('coopRoomCode');
+  const membersEl = document.getElementById('coopMembers');
+  const startBtn = document.getElementById('coopStart');
+
+  fab.onclick = () => modal.classList.add('open');
+  document.getElementById('coopClose').onclick = () => modal.classList.remove('open');
+
+  if (typeof io !== 'function') {
+    statusEl.textContent = '서버에 연결되지 않았어요. server.js로 실행해 주세요!';
+    return;
+  }
+
+  const socket = io();
+  let currentRoom = null;
+
+  try { const saved = localStorage.getItem('ttdr_nick') || ''; if (saved) nameEl.value = saved; } catch {}
+
+  function renderRoom(room) {
+    currentRoom = room;
+    if (!room) {
+      roomBox.style.display = 'none';
+      fab.textContent = '🌐 실시간 멀티';
+      return;
+    }
+    roomBox.style.display = 'block';
+    roomCodeEl.textContent = room.code;
+    fab.textContent = '🟢 방 ' + room.code + ' (' + room.members.length + '명)';
+    membersEl.innerHTML = '';
+    room.members.forEach(m => {
+      const line = document.createElement('div');
+      line.textContent = '• ' + (m.isHost ? '👑 ' : '') + m.name;
+      membersEl.appendChild(line);
+    });
+    startBtn.style.display = (room.hostId === socket.id) ? 'block' : 'none';
+  }
+
+  socket.on('connect', () => { statusEl.textContent = '🟢 실시간 멀티 서버 연결됨!'; statusEl.style.color = '#15803d'; });
+  socket.on('disconnect', () => { statusEl.textContent = '🔴 서버 연결 끊김'; statusEl.style.color = '#b91c1c'; });
+  socket.on('room:joined', room => renderRoom(room));
+  socket.on('room:update', room => renderRoom(room));
+  socket.on('room:left', () => renderRoom(null));
+  socket.on('room:error', msg => { statusEl.textContent = '⚠️ ' + msg; statusEl.style.color = '#b91c1c'; });
+
+  document.getElementById('coopCreate').onclick = () => {
+    const name = (nameEl.value || '방장').trim();
+    try { localStorage.setItem('ttdr_nick', name); } catch {}
+    socket.emit('room:create', { name });
+  };
+  document.getElementById('coopJoin').onclick = () => {
+    const name = (nameEl.value || '친구').trim();
+    const code = (codeEl.value || '').trim();
+    try { localStorage.setItem('ttdr_nick', name); } catch {}
+    socket.emit('room:join', { name, code });
+  };
+  document.getElementById('coopLeave').onclick = () => socket.emit('room:leave');
+
+  startBtn.onclick = () => {
+    const mapIdx = window.__TTD_COOP__ ? window.__TTD_COOP__.getMapIdx() : 0;
+    socket.emit('game:start', { mapIdx });
+  };
+
+  window.__TTD_ON_LOCAL_SPAWN__ = (type, lv) => {
+    if (currentRoom) socket.emit('game:spawn', { type, lv });
+  };
+
+  socket.on('game:started', ({ mapIdx, by }) => {
+    modal.classList.remove('open');
+    if (window.__TTD_COOP__) window.__TTD_COOP__.startMatch(mapIdx, '🔥 ' + by + '님과 협동 출격!');
+  });
+
+  socket.on('game:remoteSpawn', ({ type, lv, by }) => {
+    if (window.__TTD_COOP__) window.__TTD_COOP__.remoteSpawn(type, lv, by);
+  });
+})();
+</script>
+
+</body>
+</html>
