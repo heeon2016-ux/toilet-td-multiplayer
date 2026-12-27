@@ -12,8 +12,9 @@ const io = new Server(server, {
 const PORT = process.env.PORT || 3000;
 app.use(express.static(path.join(__dirname, 'public')));
 
-// In-memory rooms: code -> { hostId, members: [{ id, name }], mapIdx, started }
+// In-memory rooms: code -> { hostId, members: [{ id, name, connected }], mapIdx, started, cleanupTimer }
 const rooms = new Map();
+const ROOM_KEEP_MS = 10 * 60 * 1000; // Keep room alive 10 min when player switches apps to share code!
 
 function makeCode() {
   let code;
@@ -35,21 +36,36 @@ function getRoomPayload(code) {
   };
 }
 
-function leaveCurrentRoom(socket) {
+function leaveCurrentRoom(socket, immediate = false) {
   const code = socket.data.roomCode;
   if (!code || !rooms.has(code)) return;
   const r = rooms.get(code);
-  r.members = r.members.filter(m => m.id !== socket.id);
   socket.leave(code);
   socket.data.roomCode = null;
-  if (r.members.length === 0) {
-    rooms.delete(code);
-    return;
+  if (immediate) {
+    r.members = r.members.filter(m => m.id !== socket.id);
+    if (r.members.length === 0) {
+      if (r.cleanupTimer) clearTimeout(r.cleanupTimer);
+      rooms.delete(code);
+      return;
+    }
+    if (r.hostId === socket.id) r.hostId = r.members[0].id;
+    io.to(code).emit('room:update', getRoomPayload(code));
+  } else {
+    // Grace period: mark disconnected instead of deleting the room right away!
+    const member = r.members.find(m => m.id === socket.id);
+    if (member) member.connected = false;
+    const anyConnected = r.members.some(m => m.connected !== false);
+    if (!anyConnected) {
+      if (r.cleanupTimer) clearTimeout(r.cleanupTimer);
+      r.cleanupTimer = setTimeout(() => {
+        const cur = rooms.get(code);
+        if (cur && !cur.members.some(m => m.connected !== false)) {
+          rooms.delete(code);
+        }
+      }, ROOM_KEEP_MS);
+    }
   }
-  if (r.hostId === socket.id) {
-    r.hostId = r.members[0].id;
-  }
-  io.to(code).emit('room:update', getRoomPayload(code));
 }
 
 io.on('connection', (socket) => {
@@ -57,7 +73,7 @@ io.on('connection', (socket) => {
   socket.data.roomCode = null;
 
   socket.on('room:create', ({ name }) => {
-    leaveCurrentRoom(socket);
+    leaveCurrentRoom(socket, true);
     const code = makeCode();
     const playerName = String(name || '방장').trim().slice(0, 12) || '방장';
     socket.data.name = playerName;
@@ -66,28 +82,39 @@ io.on('connection', (socket) => {
       hostId: socket.id,
       mapIdx: 0,
       started: false,
-      members: [{ id: socket.id, name: playerName }]
+      cleanupTimer: null,
+      members: [{ id: socket.id, name: playerName, connected: true }]
     });
     socket.join(code);
     socket.emit('room:joined', getRoomPayload(code));
   });
 
   socket.on('room:join', ({ code, name }) => {
-    const cleanCode = String(code || '').trim();
+    const cleanCode = String(code || '').replace(/\D/g, '').trim();
     const r = rooms.get(cleanCode);
     if (!r) {
       socket.emit('room:error', '없는 방 코드예요! 4자리 숫자를 다시 확인해 주세요.');
       return;
     }
+    if (r.cleanupTimer) { clearTimeout(r.cleanupTimer); r.cleanupTimer = null; }
     if (r.members.length >= 4) {
       socket.emit('room:error', '방이 꽉 찼어요! (최대 4명)');
       return;
     }
-    leaveCurrentRoom(socket);
+    leaveCurrentRoom(socket, true);
     const playerName = String(name || '친구').trim().slice(0, 12) || '친구';
     socket.data.name = playerName;
     socket.data.roomCode = cleanCode;
-    r.members.push({ id: socket.id, name: playerName });
+    // If same name reconnects from suspended tab, reuse slot cleanly!
+    const existing = r.members.find(m => m.name === playerName && m.connected === false);
+    if (existing) {
+      const wasHost = (r.hostId === existing.id);
+      existing.id = socket.id;
+      existing.connected = true;
+      if (wasHost) r.hostId = socket.id;
+    } else {
+      r.members.push({ id: socket.id, name: playerName, connected: true });
+    }
     socket.join(cleanCode);
     const payload = getRoomPayload(cleanCode);
     socket.emit('room:joined', payload);
@@ -95,7 +122,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:leave', () => {
-    leaveCurrentRoom(socket);
+    leaveCurrentRoom(socket, true);
     socket.emit('room:left');
   });
 
@@ -133,7 +160,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
-    leaveCurrentRoom(socket);
+    leaveCurrentRoom(socket, false);
   });
 });
 
