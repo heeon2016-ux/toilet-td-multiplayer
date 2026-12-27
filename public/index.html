@@ -3324,20 +3324,32 @@ html, body {
     }
     others.forEach(p => {
       const row = document.createElement('div');
-      row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;width:100%;background:#fff;border:1.5px solid #cbd5e1;border-radius:8px;padding:5px 8px;';
+      row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:4px;width:100%;background:#fff;border:1.5px solid #cbd5e1;border-radius:8px;padding:5px 8px;';
       const label = document.createElement('span');
       label.style.cssText = 'font-weight:800;font-size:12px;color:#0f172a;';
-      label.textContent = p.name + (p.inRoom ? ' (방 참여 중)' : ' (대기 중)');
+      label.textContent = p.name + (p.inRoom ? ' (방 중)' : ' (대기)');
+      const btns = document.createElement('div');
+      btns.style.cssText = 'display:flex;gap:4px;';
+      const fBtn = document.createElement('button');
+      fBtn.className = 'coop-btn';
+      fBtn.style.cssText = 'padding:4px 7px;font-size:11px;background:#10b981;';
+      fBtn.textContent = '친구추가';
+      fBtn.onclick = () => {
+        const my = (nameEl.value || '').trim() || '플레이어';
+        socket.emit('friend:request', { targetId: p.id, targetName: p.name, fromName: my });
+      };
       const btn = document.createElement('button');
       btn.className = 'coop-btn blue';
-      btn.style.cssText = 'padding:4px 9px;font-size:11px;';
+      btn.style.cssText = 'padding:4px 8px;font-size:11px;';
       btn.textContent = '초대';
       btn.onclick = () => {
         const my = (nameEl.value || '').trim() || '플레이어';
-        socket.emit('invite:send', { targetName: p.name, fromName: my });
+        socket.emit('invite:send', { targetId: p.id, targetName: p.name, fromName: my });
       };
+      btns.appendChild(fBtn);
+      btns.appendChild(btn);
       row.appendChild(label);
-      row.appendChild(btn);
+      row.appendChild(btns);
       onlineList.appendChild(row);
     });
   });

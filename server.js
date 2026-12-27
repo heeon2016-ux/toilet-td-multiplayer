@@ -97,31 +97,33 @@ io.on('connection', (socket) => {
     broadcastOnline();
   });
 
-  socket.on('invite:send', ({ targetName, fromName }) => {
+  socket.on('invite:send', ({ targetId, targetName, fromName }) => {
     const senderName = String(fromName || socket.data.name || '플레이어').trim().slice(0, 12) || '플레이어';
     socket.data.name = senderName;
     socket.data.registered = true;
-    const tName = String(targetName || '').trim().toLowerCase();
-    if (!tName) {
-      socket.emit('room:error', '초대할 상대 닉네임을 입력해 주세요!');
-      return;
-    }
-    let targetSock = null;
-    for (const s of io.sockets.sockets.values()) {
-      if (s.id !== socket.id && s.data && s.data.name && s.data.name.trim().toLowerCase() === tName) {
-        targetSock = s;
-        break;
+    let targetSock = targetId ? io.sockets.sockets.get(targetId) : null;
+    if (!targetSock || targetSock.id === socket.id) {
+      const tName = String(targetName || '').trim().toLowerCase();
+      if (!tName) {
+        socket.emit('room:error', '초대할 상대를 선택하거나 닉네임을 입력해 주세요!');
+        return;
+      }
+      for (const s of io.sockets.sockets.values()) {
+        if (s.id !== socket.id && s.data && s.data.name && s.data.name.trim().toLowerCase() === tName) {
+          targetSock = s;
+          break;
+        }
       }
     }
-    if (!targetSock) {
-      socket.emit('room:error', `'${targetName}'님이 아직 접속 중이 아니에요! (닉네임을 똑같이 적어 주세요)`);
+    if (!targetSock || targetSock.id === socket.id) {
+      socket.emit('room:error', `'${targetName || '상대'}'님이 아직 접속 중이 아니에요! (닉네임을 확인해 주세요)`);
       return;
     }
     targetSock.emit('invite:incoming', {
       fromId: socket.id,
       fromName: senderName
     });
-    socket.emit('invite:sent', { targetName: targetSock.data.name });
+    socket.emit('invite:sent', { targetName: targetSock.data.name || '상대' });
     broadcastOnline();
   });
 
@@ -171,32 +173,30 @@ io.on('connection', (socket) => {
   });
 
   // ====== Friend Request / Accept / Decline ======
-  socket.on('friend:request', ({ targetName, fromName }) => {
+  socket.on('friend:request', ({ targetId, targetName, fromName }) => {
     const senderName = String(fromName || socket.data.name || '플레이어').trim().slice(0, 12) || '플레이어';
     socket.data.name = senderName;
     socket.data.registered = true;
-    const tName = String(targetName || '').trim().toLowerCase();
-    if (!tName) {
-      socket.emit('room:error', '친구 등록할 닉네임을 입력해 주세요!');
-      return;
-    }
-    if (tName === senderName.trim().toLowerCase()) {
-      socket.emit('room:error', '자기 자신은 친구로 등록할 수 없어요!');
-      return;
-    }
-    let targetSock = null;
-    for (const s of io.sockets.sockets.values()) {
-      if (s.id !== socket.id && s.data && s.data.name && s.data.name.trim().toLowerCase() === tName) {
-        targetSock = s;
-        break;
+    let targetSock = targetId ? io.sockets.sockets.get(targetId) : null;
+    if (!targetSock || targetSock.id === socket.id) {
+      const tName = String(targetName || '').trim().toLowerCase();
+      if (!tName) {
+        socket.emit('room:error', '친구 등록할 상대를 선택하거나 닉네임을 입력해 주세요!');
+        return;
+      }
+      for (const s of io.sockets.sockets.values()) {
+        if (s.id !== socket.id && s.data && s.data.name && s.data.name.trim().toLowerCase() === tName) {
+          targetSock = s;
+          break;
+        }
       }
     }
-    if (!targetSock) {
-      socket.emit('room:error', `'${targetName}'님이 아직 접속 중이 아니에요!`);
+    if (!targetSock || targetSock.id === socket.id) {
+      socket.emit('room:error', `'${targetName || '상대'}'님이 아직 접속 중이 아니에요! 상대방의 '내 닉네임'을 확인해 주세요!`);
       return;
     }
     targetSock.emit('friend:incoming', { fromId: socket.id, fromName: senderName });
-    socket.emit('friend:sent', { targetName: targetSock.data.name });
+    socket.emit('friend:sent', { targetName: targetSock.data.name || '상대' });
   });
 
   socket.on('friend:accept', ({ fromId, fromName, myName }) => {
