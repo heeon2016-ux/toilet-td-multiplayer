@@ -72,6 +72,40 @@ io.on('connection', (socket) => {
   socket.data.name = '플레이어';
   socket.data.roomCode = null;
 
+  socket.on('room:quick', ({ name }) => {
+    const code = '7777';
+    leaveCurrentRoom(socket, true);
+    const playerName = String(name || '플레이어').trim().slice(0, 12) || '플레이어';
+    socket.data.name = playerName;
+    socket.data.roomCode = code;
+    if (!rooms.has(code)) {
+      rooms.set(code, {
+        hostId: socket.id,
+        mapIdx: 0,
+        started: false,
+        cleanupTimer: null,
+        members: [{ id: socket.id, name: playerName, connected: true }]
+      });
+    } else {
+      const r = rooms.get(code);
+      if (r.cleanupTimer) { clearTimeout(r.cleanupTimer); r.cleanupTimer = null; }
+      const existing = r.members.find(m => m.name === playerName);
+      if (existing) {
+        const wasHost = (r.hostId === existing.id);
+        existing.id = socket.id;
+        existing.connected = true;
+        if (wasHost) r.hostId = socket.id;
+      } else if (r.members.length < 4) {
+        r.members.push({ id: socket.id, name: playerName, connected: true });
+      }
+      if (!r.members.some(m => m.id === r.hostId)) r.hostId = socket.id;
+    }
+    socket.join(code);
+    const payload = getRoomPayload(code);
+    socket.emit('room:joined', payload);
+    io.to(code).emit('room:update', payload);
+  });
+
   socket.on('room:create', ({ name }) => {
     leaveCurrentRoom(socket, true);
     const code = makeCode();
@@ -130,7 +164,6 @@ io.on('connection', (socket) => {
     const code = socket.data.roomCode;
     if (!code || !rooms.has(code)) return;
     const r = rooms.get(code);
-    if (r.hostId !== socket.id) return;
     r.mapIdx = Number(mapIdx) || 0;
     r.started = true;
     io.to(code).emit('game:started', {

@@ -3032,11 +3032,12 @@ html, body {
 </script>
 
 <style>
+#btnOpenParty { display: none !important; }
 #coopFab {
   position: fixed; bottom: 14px; right: 14px; z-index: 9999;
-  background: linear-gradient(180deg, #38bdf8, #0284c7);
-  color: #fff; border: 2.5px solid #090b10; border-radius: 12px;
-  padding: 8px 12px; font-weight: 900; font-size: 12px;
+  background: linear-gradient(180deg, #22c55e, #15803d);
+  color: #fff; border: 3px solid #090b10; border-radius: 14px;
+  padding: 10px 15px; font-weight: 900; font-size: 13px;
   box-shadow: 0 4px 0 #090b10; cursor: pointer;
 }
 #coopModal {
@@ -3064,29 +3065,25 @@ html, body {
 .coop-btn.red { background: #ef4444; }
 .coop-list { margin-top: 10px; background: rgba(255,255,255,0.8); border: 2px solid #090b10; border-radius: 10px; padding: 8px; font-size: 12px; }
 </style>
-<button id="coopFab">🌐 실시간 멀티</button>
+<button id="coopFab">👨‍👦 바로 같이하기</button>
 <div id="coopModal">
   <div class="coop-card">
     <div style="display:flex;justify-content:space-between;align-items:center;">
-      <div style="font-weight:900;font-size:15px;">🌐 실시간 협동 멀티</div>
+      <div style="font-weight:900;font-size:16px;">👨‍👦 바로 같이하기</div>
       <button id="coopClose" class="coop-btn red" style="padding:4px 9px;">✕</button>
     </div>
-    <div id="coopStatus" style="font-size:11px;font-weight:800;margin-top:6px;color:#0369a1;">서버 연결 확인 중...</div>
+    <div id="coopStatus" style="font-size:11.5px;font-weight:800;margin-top:6px;color:#0369a1;">서버 연결 확인 중...</div>
     <div class="coop-row">
-      <input id="coopName" class="coop-input" maxlength="12" placeholder="내 닉네임 (예: 온투)">
+      <input id="coopName" class="coop-input" maxlength="12" placeholder="내 이름 (예: 온투 / 아빠)">
     </div>
     <div class="coop-row">
-      <button id="coopCreate" class="coop-btn blue" style="flex:1;">방 만들기</button>
-    </div>
-    <div class="coop-row">
-      <input id="coopCodeInput" class="coop-input" maxlength="4" inputmode="numeric" placeholder="4자리 방 코드">
-      <button id="coopJoin" class="coop-btn">입장</button>
+      <button id="coopQuick" class="coop-btn" style="flex:1;padding:12px;font-size:14px;">🚀 코드 없이 바로 입장!</button>
     </div>
     <div class="coop-list" id="coopRoomBox" style="display:none;">
-      <div style="font-weight:900;font-size:13px;">방 코드: <span id="coopRoomCode" style="color:#dc2626;">----</span></div>
-      <div id="coopMembers" style="margin-top:4px;"></div>
-      <div class="coop-row" style="margin-top:8px;">
-        <button id="coopStart" class="coop-btn" style="flex:1;">▶ 같이 출격!</button>
+      <div style="font-weight:900;font-size:13px;color:#15803d;">🟢 같은 방 입장 완료! <span id="coopRoomCode" style="color:#64748b;font-size:11px;"></span></div>
+      <div id="coopMembers" style="margin-top:5px;font-weight:800;"></div>
+      <div class="coop-row" style="margin-top:10px;">
+        <button id="coopStart" class="coop-btn" style="flex:1;padding:11px;font-size:14px;">▶ 같이 출격!</button>
         <button id="coopLeave" class="coop-btn red">나가기</button>
       </div>
     </div>
@@ -3098,7 +3095,6 @@ html, body {
   const modal = document.getElementById('coopModal');
   const statusEl = document.getElementById('coopStatus');
   const nameEl = document.getElementById('coopName');
-  const codeEl = document.getElementById('coopCodeInput');
   const roomBox = document.getElementById('coopRoomBox');
   const roomCodeEl = document.getElementById('coopRoomCode');
   const membersEl = document.getElementById('coopMembers');
@@ -3108,7 +3104,7 @@ html, body {
   document.getElementById('coopClose').onclick = () => modal.classList.remove('open');
 
   if (typeof io !== 'function') {
-    statusEl.textContent = '서버에 연결되지 않았어요. server.js로 실행해 주세요!';
+    statusEl.textContent = '서버에 연결되지 않았어요. 잠시 후 새로고침해 주세요!';
     return;
   }
 
@@ -3121,38 +3117,32 @@ html, body {
     currentRoom = room;
     if (!room) {
       roomBox.style.display = 'none';
-      fab.textContent = '🌐 실시간 멀티';
+      fab.textContent = '👨‍👦 바로 같이하기';
       return;
     }
     roomBox.style.display = 'block';
-    roomCodeEl.textContent = room.code;
-    fab.textContent = '🟢 방 ' + room.code + ' (' + room.members.length + '명)';
+    roomCodeEl.textContent = '(' + room.code + ')';
+    fab.textContent = '🟢 같이하는 중 (' + room.members.length + '명)';
     membersEl.innerHTML = '';
     room.members.forEach(m => {
       const line = document.createElement('div');
       line.textContent = '• ' + (m.isHost ? '👑 ' : '') + m.name;
       membersEl.appendChild(line);
     });
-    startBtn.style.display = (room.hostId === socket.id) ? 'block' : 'none';
+    startBtn.style.display = 'block';
   }
 
-  socket.on('connect', () => { statusEl.textContent = '🟢 실시간 멀티 서버 연결됨!'; statusEl.style.color = '#15803d'; });
-  socket.on('disconnect', () => { statusEl.textContent = '🔴 서버 연결 끊김'; statusEl.style.color = '#b91c1c'; });
+  socket.on('connect', () => { statusEl.textContent = '🟢 준비 완료! 버튼만 누르면 바로 만나요!'; statusEl.style.color = '#15803d'; });
+  socket.on('disconnect', () => { statusEl.textContent = '🔴 서버 연결 끊김 (새로고침해 주세요)'; statusEl.style.color = '#b91c1c'; });
   socket.on('room:joined', room => renderRoom(room));
   socket.on('room:update', room => renderRoom(room));
   socket.on('room:left', () => renderRoom(null));
   socket.on('room:error', msg => { statusEl.textContent = '⚠️ ' + msg; statusEl.style.color = '#b91c1c'; });
 
-  document.getElementById('coopCreate').onclick = () => {
-    const name = (nameEl.value || '방장').trim();
+  document.getElementById('coopQuick').onclick = () => {
+    const name = (nameEl.value || '플레이어').trim();
     try { localStorage.setItem('ttdr_nick', name); } catch {}
-    socket.emit('room:create', { name });
-  };
-  document.getElementById('coopJoin').onclick = () => {
-    const name = (nameEl.value || '친구').trim();
-    const code = (codeEl.value || '').trim();
-    try { localStorage.setItem('ttdr_nick', name); } catch {}
-    socket.emit('room:join', { name, code });
+    socket.emit('room:quick', { name });
   };
   document.getElementById('coopLeave').onclick = () => socket.emit('room:leave');
 
