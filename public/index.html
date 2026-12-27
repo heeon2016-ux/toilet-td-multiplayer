@@ -3215,19 +3215,32 @@ html, body {
 
   socket.on('online:list', list => {
     const others = (list || []).filter(p => p.id !== socket.id);
-    if (others.length === 0) { onlineBox.style.display = 'none'; return; }
     onlineBox.style.display = 'block';
     onlineList.innerHTML = '';
+    if (others.length === 0) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'font-size:11px;color:#64748b;font-weight:700;';
+      empty.textContent = '아직 다른 접속자가 없어요. (상대가 닉네임 등록하면 여기에 바로 떠요!)';
+      onlineList.appendChild(empty);
+      return;
+    }
     others.forEach(p => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;width:100%;background:#fff;border:1.5px solid #cbd5e1;border-radius:8px;padding:5px 8px;';
+      const label = document.createElement('span');
+      label.style.cssText = 'font-weight:800;font-size:12px;color:#0f172a;';
+      label.textContent = p.name + (p.inRoom ? ' (방 참여 중)' : ' (대기 중)');
       const btn = document.createElement('button');
       btn.className = 'coop-btn blue';
-      btn.style.cssText = 'padding:4px 8px;font-size:11px;';
-      btn.textContent = p.name + ' 초대';
+      btn.style.cssText = 'padding:4px 9px;font-size:11px;';
+      btn.textContent = '초대';
       btn.onclick = () => {
         const my = (nameEl.value || '').trim() || '플레이어';
         socket.emit('invite:send', { targetName: p.name, fromName: my });
       };
-      onlineList.appendChild(btn);
+      row.appendChild(label);
+      row.appendChild(btn);
+      onlineList.appendChild(row);
     });
   });
 
@@ -3263,6 +3276,13 @@ html, body {
     const my = (nameEl.value || '').trim() || '플레이어';
     const target = (invInput.value || '').trim();
     try { localStorage.setItem('ttdr_nick', my); } catch {}
+    if (!target) {
+      onlineBox.style.display = 'block';
+      socket.emit('player:register', { name: my });
+      statusEl.textContent = '👇 아래 현재 접속자 명단에서 초대할 친구를 눌러 주세요!';
+      statusEl.style.color = '#0369a1';
+      return;
+    }
     socket.emit('invite:send', { targetName: target, fromName: my });
   };
   document.getElementById('coopLeave').onclick = () => socket.emit('room:leave');
