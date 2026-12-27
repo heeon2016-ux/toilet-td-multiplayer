@@ -160,11 +160,20 @@ io.on('connection', (socket) => {
     socket.emit('room:left');
   });
 
+  socket.on('room:setMap', ({ mapIdx }) => {
+    const code = socket.data.roomCode;
+    if (!code || !rooms.has(code)) return;
+    const r = rooms.get(code);
+    const idx = Math.max(0, Math.min(4, Number(mapIdx) || 0));
+    r.mapIdx = idx;
+    io.to(code).emit('room:update', getRoomPayload(code));
+  });
+
   socket.on('game:start', ({ mapIdx }) => {
     const code = socket.data.roomCode;
     if (!code || !rooms.has(code)) return;
     const r = rooms.get(code);
-    r.mapIdx = Number(mapIdx) || 0;
+    if (typeof mapIdx === 'number') r.mapIdx = Math.max(0, Math.min(4, mapIdx));
     r.started = true;
     io.to(code).emit('game:started', {
       mapIdx: r.mapIdx,
