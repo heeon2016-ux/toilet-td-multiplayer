@@ -2816,7 +2816,12 @@ html, body {
     try { return sessionStorage.getItem('ttdr_my_id') || localStorage.getItem('ttdr_last_id') || ''; } catch { return ''; }
   }
   function setMyId(name) {
-    try { sessionStorage.setItem('ttdr_my_id', name); localStorage.setItem('ttdr_last_id', name); } catch {}
+    try {
+      sessionStorage.setItem('ttdr_my_id', name);
+      localStorage.setItem('ttdr_last_id', name);
+      localStorage.setItem('ttdr_nick', name);
+    } catch {}
+    if (typeof window.__TTD_SYNC_NAME__ === 'function') window.__TTD_SYNC_NAME__(name);
     btnIdChip.textContent = `👤 ${name}`;
     partyMyId.textContent = name;
   }
@@ -3180,7 +3185,19 @@ html, body {
     };
   });
 
-  try { const saved = localStorage.getItem('ttdr_nick') || ''; if (saved) nameEl.value = saved; } catch {}
+  try {
+    const saved = sessionStorage.getItem('ttdr_my_id') || localStorage.getItem('ttdr_nick') || localStorage.getItem('ttdr_last_id') || '';
+    if (saved) nameEl.value = saved;
+  } catch {}
+  window.__TTD_SYNC_NAME__ = (newName) => {
+    const clean = String(newName || '').trim().slice(0, 12);
+    if (!clean) return;
+    nameEl.value = clean;
+    try { localStorage.setItem('ttdr_nick', clean); } catch {}
+    socket.emit('player:register', { name: clean });
+    statusEl.textContent = '🟢 ' + clean + '(으)로 접속 중!';
+    statusEl.style.color = '#15803d';
+  };
 
   const invInput = document.getElementById('coopInviteInput');
   const onlineBox = document.getElementById('coopOnlineBox');
