@@ -72,7 +72,8 @@ function broadcastOnline() {
   const list = [];
   for (const s of io.sockets.sockets.values()) {
     if (s.data && s.data.registered && s.data.name) {
-      list.push({ id: s.id, name: s.data.name, inRoom: !!s.data.roomCode });
+      const fullTag = s.data.tag ? `${s.data.name}#${s.data.tag}` : s.data.name;
+      list.push({ id: s.id, name: s.data.name, tag: s.data.tag || '', full: fullTag, inRoom: !!s.data.roomCode });
     }
   }
   io.emit('online:list', list);
@@ -80,19 +81,21 @@ function broadcastOnline() {
 
 io.on('connection', (socket) => {
   socket.data.name = '';
+  socket.data.tag = '';
   socket.data.registered = false;
   socket.data.roomCode = null;
 
-  socket.on('player:register', ({ name }) => {
+  socket.on('player:register', ({ name, tag }) => {
     const clean = String(name || '').trim().slice(0, 12);
     if (!clean) return;
+    const cleanTag = String(tag || '').replace(/\D/g, '').slice(0, 4);
     socket.data.name = clean;
+    if (cleanTag) socket.data.tag = cleanTag;
     socket.data.registered = true;
-    // Update name inside current room if already in one
     const rc = socket.data.roomCode;
     if (rc && rooms.has(rc)) {
       const m = rooms.get(rc).members.find(x => x.id === socket.id);
-      if (m) { m.name = clean; io.to(rc).emit('room:update', getRoomPayload(rc)); }
+      if (m) { m.name = cleanTag ? `${clean}#${cleanTag}` : clean; io.to(rc).emit('room:update', getRoomPayload(rc)); }
     }
     broadcastOnline();
   });
@@ -109,7 +112,8 @@ io.on('connection', (socket) => {
         return;
       }
       for (const s of io.sockets.sockets.values()) {
-        if (s.id !== socket.id && s.data && s.data.name && s.data.name.trim().toLowerCase() === tName) {
+        const sFull = s.data && s.data.tag ? `${s.data.name}#${s.data.tag}` : (s.data && s.data.name || '');
+        if (s.id !== socket.id && s.data && s.data.name && (s.data.name.trim().toLowerCase() === tName || sFull.trim().toLowerCase() === tName)) {
           targetSock = s;
           break;
         }
@@ -185,7 +189,8 @@ io.on('connection', (socket) => {
         return;
       }
       for (const s of io.sockets.sockets.values()) {
-        if (s.id !== socket.id && s.data && s.data.name && s.data.name.trim().toLowerCase() === tName) {
+        const sFull = s.data && s.data.tag ? `${s.data.name}#${s.data.tag}` : (s.data && s.data.name || '');
+        if (s.id !== socket.id && s.data && s.data.name && (s.data.name.trim().toLowerCase() === tName || sFull.trim().toLowerCase() === tName)) {
           targetSock = s;
           break;
         }
