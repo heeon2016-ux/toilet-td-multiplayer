@@ -2812,17 +2812,36 @@ html, body {
   const partyCodeText = document.getElementById('partyCodeText');
   const partyMemberList = document.getElementById('partyMemberList');
 
+  // One-time clean reset of old messy IDs / friends / party cache (v2)
+  try {
+    if (localStorage.getItem('ttdr_clean_v2') !== '1') {
+      sessionStorage.removeItem('ttdr_my_id');
+      localStorage.removeItem('ttdr_last_id');
+      localStorage.removeItem('ttdr_nick');
+      localStorage.removeItem('ttdr_tag');
+      localStorage.removeItem('ttdr_friends');
+      localStorage.removeItem('ttdr_party');
+      localStorage.removeItem('ttdr_id_locked');
+      localStorage.setItem('ttdr_clean_v2', '1');
+    }
+  } catch {}
+
+  function isIdLocked() {
+    try { return localStorage.getItem('ttdr_id_locked') === '1' && !!getMyId(); } catch { return false; }
+  }
   function getMyId() {
     try { return sessionStorage.getItem('ttdr_my_id') || localStorage.getItem('ttdr_last_id') || ''; } catch { return ''; }
   }
   function setMyId(name) {
+    if (isIdLocked()) return;
     try {
       sessionStorage.setItem('ttdr_my_id', name);
       localStorage.setItem('ttdr_last_id', name);
       localStorage.setItem('ttdr_nick', name);
+      localStorage.setItem('ttdr_id_locked', '1');
     } catch {}
     if (typeof window.__TTD_SYNC_NAME__ === 'function') window.__TTD_SYNC_NAME__(name);
-    btnIdChip.textContent = `👤 ${name}`;
+    btnIdChip.textContent = `🔒 ${name}`;
     partyMyId.textContent = name;
   }
   function loadParty() {
@@ -2860,28 +2879,25 @@ html, body {
     });
   }
   function openIdSetup() {
-    idSetupInput.value = getMyId();
-    idSetupErr.textContent = '';
+    if (isIdLocked()) return;
+    idSetupInput.value = '';
+    idSetupErr.textContent = '한 번 정하면 다시는 바꿀 수 없어요!';
     idOverlay.classList.remove('hidden');
   }
   document.getElementById('btnIdSave').addEventListener('click', () => {
+    if (isIdLocked()) { idOverlay.classList.add('hidden'); return; }
     const name = idSetupInput.value.trim();
     if (name.length < 2) { idSetupErr.textContent = '2자 이상 입력해 주세요!'; return; }
-    const old = getMyId();
     setMyId(name);
-    const p = loadParty();
-    if (p && old) {
-      p.members = p.members.map(m => m === old ? name : m);
-      saveParty(p);
-    }
     idOverlay.classList.add('hidden');
-    showToast(`👤 ${name}님 환영해요!`);
+    showToast(`🔒 ${name}님 ID가 영구 등록됐어요!`);
     renderParty();
   });
   document.getElementById('btnOpenParty').addEventListener('click', () => { renderParty(); partyOverlay.classList.remove('hidden'); });
-  document.getElementById('btnIdChip').addEventListener('click', () => { renderParty(); partyOverlay.classList.remove('hidden'); });
+  document.getElementById('btnIdChip').addEventListener('click', () => { if (!isIdLocked()) openIdSetup(); });
   document.getElementById('btnCloseParty').addEventListener('click', () => partyOverlay.classList.add('hidden'));
-  document.getElementById('btnEditMyId').addEventListener('click', () => { partyOverlay.classList.add('hidden'); openIdSetup(); });
+  const editMyIdBtn = document.getElementById('btnEditMyId');
+  if (editMyIdBtn) editMyIdBtn.style.display = 'none';
   document.getElementById('btnPartyCreate').addEventListener('click', () => {
     const my = getMyId();
     if (!my) { partyOverlay.classList.add('hidden'); openIdSetup(); return; }
@@ -3109,7 +3125,7 @@ html, body {
     </div>
     <div id="coopMyTagBox" style="margin-top:6px;background:rgba(255,255,255,0.85);border:2px solid #090b10;border-radius:10px;padding:6px 10px;font-size:12px;font-weight:900;color:#0f172a;display:flex;justify-content:space-between;align-items:center;">
       <span>내 아이디: <span id="coopMyFullTag" style="color:#0284c7;">설정 필요</span></span>
-      <span style="font-size:10px;color:#64748b;">메인에서 변경</span>
+      <span style="font-size:10px;color:#b91c1c;">🔒 변경 불가</span>
     </div>
     <div id="coopPlayPane">
       <div class="coop-row">
