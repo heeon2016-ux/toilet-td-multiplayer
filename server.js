@@ -68,9 +68,107 @@ function leaveCurrentRoom(socket, immediate = false) {
   }
 }
 
+function broadcastOnline() {
+  const list = [];
+  for (const s of io.sockets.sockets.values()) {
+    if (s.data && s.data.registered && s.data.name) {
+      list.push({ id: s.id, name: s.data.name, inRoom: !!s.data.roomCode });
+    }
+  }
+  io.emit('online:list', list);
+}
+
 io.on('connection', (socket) => {
-  socket.data.name = '플레이어';
+  socket.data.name = '';
+  socket.data.registered = false;
   socket.data.roomCode = null;
+
+  socket.on('player:register', ({ name }) => {
+    const clean = String(name || '').trim().slice(0, 12);
+    if (!clean) return;
+    socket.data.name = clean;
+    socket.data.registered = true;
+    // Update name inside current room if already in one
+    const rc = socket.data.roomCode;
+    if (rc && rooms.has(rc)) {
+      const m = rooms.get(rc).members.find(x => x.id === socket.id);
+      if (m) { m.name = clean; io.to(rc).emit('room:update', getRoomPayload(rc)); }
+    }
+    broadcastOnline();
+  });
+
+  socket.on('invite:send', ({ targetName, fromName }) => {
+    const senderName = String(fromName || socket.data.name || '플레이어').trim().slice(0, 12) || '플레이어';
+    socket.data.name = senderName;
+    socket.data.registered = true;
+    const tName = String(targetName || '').trim().toLowerCase();
+    if (!tName) {
+      socket.emit('room:error', '초대할 상대 닉네임을 입력해 주세요!');
+      return;
+    }
+    let targetSock = null;
+    for (const s of io.sockets.sockets.values()) {
+      if (s.id !== socket.id && s.data && s.data.name && s.data.name.trim().toLowerCase() === tName) {
+        targetSock = s;
+        break;
+      }
+    }
+    if (!targetSock) {
+      socket.emit('room:error', `'${targetName}'님이 아직 접속 중이 아니에요! (닉네임을 똑같이 적어 주세요)`);
+      return;
+    }
+    targetSock.emit('invite:incoming', {
+      fromId: socket.id,
+      fromName: senderName
+    });
+    socket.emit('invite:sent', { targetName: targetSock.data.name });
+    broadcastOnline();
+  });
+
+  socket.on('invite:accept', ({ fromId, myName }) => {
+    const fromSock = io.sockets.sockets.get(fromId);
+    if (!fromSock) {
+      socket.emit('room:error', '초대한 상대의 연결이 끊겼어요.');
+      return;
+    }
+    const accepterName = String(myName || socket.data.name || '친구').trim().slice(0, 12) || '친구';
+    socket.data.name = accepterName;
+    socket.data.registered = true;
+
+    // Put both players into the inviter's room, or create a brand new private room!
+    let code = fromSock.data.roomCode;
+    if (!code || !rooms.has(code)) {
+      code = makeCode();
+      rooms.set(code, {
+        hostId: fromSock.id,
+        mapIdx: 0,
+        started: false,
+        cleanupTimer: null,
+        members: [{ id: fromSock.id, name: fromSock.data.name || '방장', connected: true }]
+      });
+      fromSock.data.roomCode = code;
+      fromSock.join(code);
+    }
+    const r = rooms.get(code);
+    if (r.cleanupTimer) { clearTimeout(r.cleanupTimer); r.cleanupTimer = null; }
+    if (socket.data.roomCode && socket.data.roomCode !== code) leaveCurrentRoom(socket, true);
+    if (!r.members.some(m => m.id === socket.id) && r.members.length < 4) {
+      r.members.push({ id: socket.id, name: accepterName, connected: true });
+    }
+    socket.data.roomCode = code;
+    socket.join(code);
+
+    const payload = getRoomPayload(code);
+    fromSock.emit('room:joined', payload);
+    socket.emit('room:joined', payload);
+    io.to(code).emit('room:update', payload);
+    broadcastOnline();
+  });
+
+  socket.on('invite:decline', ({ fromId }) => {
+    const fromSock = io.sockets.sockets.get(fromId);
+    if (fromSock) fromSock.emit('invite:declined', { by: socket.data.name || '상대' });
+  });
 
   socket.on('room:quick', ({ name }) => {
     const code = '7777';
@@ -203,6 +301,7 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', () => {
     leaveCurrentRoom(socket, false);
+    broadcastOnline();
   });
 });
 
