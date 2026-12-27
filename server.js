@@ -267,6 +267,34 @@ io.on('connection', (socket) => {
     io.to(code).emit('room:update', getRoomPayload(code));
   });
 
+const TIME_LIMITS = [120, 150, 180, 210, 90];
+
+function stopRoomTimer(r) {
+  if (r && r.timerInterval) {
+    clearInterval(r.timerInterval);
+    r.timerInterval = null;
+  }
+}
+
+function startRoomTimer(code) {
+  const r = rooms.get(code);
+  if (!r) return;
+  stopRoomTimer(r);
+  const limit = TIME_LIMITS[r.mapIdx] || 150;
+  r.timeLeft = limit;
+  io.to(code).emit('game:timer', { timeLeft: r.timeLeft });
+  r.timerInterval = setInterval(() => {
+    const cur = rooms.get(code);
+    if (!cur || !cur.started) { stopRoomTimer(cur); return; }
+    cur.timeLeft = Math.max(0, (cur.timeLeft || 0) - 1);
+    io.to(code).emit('game:timer', { timeLeft: cur.timeLeft });
+    if (cur.timeLeft <= 0) {
+      cur.started = false;
+      stopRoomTimer(cur);
+    }
+  }, 1000);
+}
+
   socket.on('game:start', ({ mapIdx }) => {
     const code = socket.data.roomCode;
     if (!code || !rooms.has(code)) return;
@@ -278,6 +306,7 @@ io.on('connection', (socket) => {
       by: socket.data.name,
       members: r.members.map(m => m.name)
     });
+    startRoomTimer(code);
   });
 
   // Real-time co-op toilet summon broadcast!

@@ -2585,6 +2585,16 @@ html, body {
       modeOverlay.classList.add('hidden'); menuOverlay.classList.add('hidden'); resultOverlay.classList.add('hidden');
       syncHUD(); showToast(label || '🤝 협동 출격 시작!');
     },
+    setTimeLeft: (sec) => {
+      if (screen !== 'battle' || !battle) return;
+      battle.timeLeft = Math.max(0, Number(sec) || 0);
+      if (battle.timeLeft <= 0) {
+        battle.timeLeft = 0;
+        loseBattle();
+      } else {
+        syncHUD();
+      }
+    },
     remoteSpawn: (type, lv, by) => {
       if (screen !== 'battle' || !battle) return;
       const def = TOILETS[type]; if (!def) return;
@@ -3272,6 +3282,12 @@ html, body {
 
   socket.on('game:remoteSpawn', ({ type, lv, by }) => {
     if (window.__TTD_COOP__) window.__TTD_COOP__.remoteSpawn(type, lv, by);
+  });
+
+  socket.on('game:timer', ({ timeLeft }) => {
+    if (window.__TTD_COOP__ && typeof window.__TTD_COOP__.setTimeLeft === 'function') {
+      window.__TTD_COOP__.setTimeLeft(timeLeft);
+    }
   });
 })();
 </script>
