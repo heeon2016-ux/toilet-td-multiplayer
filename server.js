@@ -170,6 +170,48 @@ io.on('connection', (socket) => {
     if (fromSock) fromSock.emit('invite:declined', { by: socket.data.name || '상대' });
   });
 
+  // ====== Friend Request / Accept / Decline ======
+  socket.on('friend:request', ({ targetName, fromName }) => {
+    const senderName = String(fromName || socket.data.name || '플레이어').trim().slice(0, 12) || '플레이어';
+    socket.data.name = senderName;
+    socket.data.registered = true;
+    const tName = String(targetName || '').trim().toLowerCase();
+    if (!tName) {
+      socket.emit('room:error', '친구 등록할 닉네임을 입력해 주세요!');
+      return;
+    }
+    if (tName === senderName.trim().toLowerCase()) {
+      socket.emit('room:error', '자기 자신은 친구로 등록할 수 없어요!');
+      return;
+    }
+    let targetSock = null;
+    for (const s of io.sockets.sockets.values()) {
+      if (s.id !== socket.id && s.data && s.data.name && s.data.name.trim().toLowerCase() === tName) {
+        targetSock = s;
+        break;
+      }
+    }
+    if (!targetSock) {
+      socket.emit('room:error', `'${targetName}'님이 아직 접속 중이 아니에요!`);
+      return;
+    }
+    targetSock.emit('friend:incoming', { fromId: socket.id, fromName: senderName });
+    socket.emit('friend:sent', { targetName: targetSock.data.name });
+  });
+
+  socket.on('friend:accept', ({ fromId, fromName, myName }) => {
+    const fromSock = io.sockets.sockets.get(fromId);
+    const accepterName = String(myName || socket.data.name || '친구').trim().slice(0, 12) || '친구';
+    const inviterName = String(fromName || (fromSock && fromSock.data.name) || '친구').trim().slice(0, 12) || '친구';
+    socket.emit('friend:added', { name: inviterName });
+    if (fromSock) fromSock.emit('friend:added', { name: accepterName });
+  });
+
+  socket.on('friend:decline', ({ fromId, myName }) => {
+    const fromSock = io.sockets.sockets.get(fromId);
+    if (fromSock) fromSock.emit('friend:declined', { by: String(myName || socket.data.name || '상대') });
+  });
+
   socket.on('room:quick', ({ name }) => {
     const code = '7777';
     leaveCurrentRoom(socket, true);

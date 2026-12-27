@@ -3098,17 +3098,33 @@ html, body {
       <button id="coopClose" class="coop-btn red" style="padding:4px 9px;">✕</button>
     </div>
     <div id="coopStatus" style="font-size:11.5px;font-weight:800;margin-top:6px;color:#0369a1;">서버 연결 확인 중...</div>
-    <div class="coop-row">
-      <input id="coopName" class="coop-input" maxlength="12" placeholder="내 닉네임 (예: 온투 / 아빠)">
-      <button id="coopSaveName" class="coop-btn blue">등록</button>
+    <div class="coop-row" style="margin-top:6px;">
+      <button id="coopTabPlay" class="coop-btn blue" style="flex:1;">🎮 같이하기</button>
+      <button id="coopTabFriends" class="coop-btn" style="flex:1;background:#64748b;">🤝 친구 목록</button>
     </div>
-    <div class="coop-row">
-      <input id="coopInviteInput" class="coop-input" maxlength="12" placeholder="초대할 친구 닉네임">
-      <button id="coopInviteBtn" class="coop-btn">초대하기</button>
+    <div id="coopPlayPane">
+      <div class="coop-row">
+        <input id="coopName" class="coop-input" maxlength="12" placeholder="내 닉네임 (예: 온투 / 아빠)">
+        <button id="coopSaveName" class="coop-btn blue">등록</button>
+      </div>
+      <div class="coop-row">
+        <input id="coopInviteInput" class="coop-input" maxlength="12" placeholder="초대할 친구 닉네임">
+        <button id="coopInviteBtn" class="coop-btn">초대하기</button>
+      </div>
+      <div id="coopOnlineBox" style="margin-top:8px;background:rgba(255,255,255,0.65);border:2px solid #090b10;border-radius:10px;padding:6px 8px;font-size:11px;display:none;">
+        <div style="font-weight:900;color:#334155;margin-bottom:4px;">🟢 지금 접속 중:</div>
+        <div id="coopOnlineList" style="display:flex;flex-wrap:wrap;gap:4px;"></div>
+      </div>
     </div>
-    <div id="coopOnlineBox" style="margin-top:8px;background:rgba(255,255,255,0.65);border:2px solid #090b10;border-radius:10px;padding:6px 8px;font-size:11px;display:none;">
-      <div style="font-weight:900;color:#334155;margin-bottom:4px;">🟢 지금 접속 중:</div>
-      <div id="coopOnlineList" style="display:flex;flex-wrap:wrap;gap:4px;"></div>
+    <div id="coopFriendsPane" style="display:none;">
+      <div class="coop-row">
+        <input id="friendAddInput" class="coop-input" maxlength="12" placeholder="추가할 친구 닉네임">
+        <button id="friendAddBtn" class="coop-btn">친구 등록</button>
+      </div>
+      <div class="coop-list" style="margin-top:8px;max-height:190px;overflow-y:auto;">
+        <div style="font-weight:900;color:#334155;margin-bottom:6px;">🤝 내 친구 목록 (<span id="friendCount">0</span>명)</div>
+        <div id="friendList" style="display:flex;flex-direction:column;gap:5px;"></div>
+      </div>
     </div>
     <div class="coop-list" id="coopRoomBox" style="display:none;">
       <div style="font-weight:900;font-size:13px;color:#15803d;">🟢 우리 방 준비 완료! <span id="coopRoomCode" style="color:#64748b;font-size:11px;"></span></div>
@@ -3172,6 +3188,69 @@ html, body {
   const invBanner = document.getElementById('inviteBanner');
   const invBannerText = document.getElementById('inviteBannerText');
   let pendingInvite = null;
+  let pendingMode = 'invite'; // 'invite' or 'friend'
+  let latestOnline = [];
+  let myFriends = [];
+  try { myFriends = JSON.parse(localStorage.getItem('ttdr_friends') || '[]'); if (!Array.isArray(myFriends)) myFriends = []; } catch { myFriends = []; }
+
+  const tabPlay = document.getElementById('coopTabPlay');
+  const tabFriends = document.getElementById('coopTabFriends');
+  const playPane = document.getElementById('coopPlayPane');
+  const friendsPane = document.getElementById('coopFriendsPane');
+  const friendInput = document.getElementById('friendAddInput');
+  const friendListEl = document.getElementById('friendList');
+  const friendCountEl = document.getElementById('friendCount');
+
+  function saveFriends() { try { localStorage.setItem('ttdr_friends', JSON.stringify(myFriends)); } catch {} }
+  function renderFriends() {
+    friendCountEl.textContent = String(myFriends.length);
+    friendListEl.innerHTML = '';
+    if (myFriends.length === 0) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'font-size:11px;color:#64748b;font-weight:700;';
+      empty.textContent = '아직 친구가 없어요. 위에서 닉네임으로 친구 등록해 보세요!';
+      friendListEl.appendChild(empty);
+      return;
+    }
+    myFriends.forEach(fname => {
+      const isOnline = latestOnline.some(p => p.id !== socket.id && p.name.trim().toLowerCase() === fname.trim().toLowerCase());
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:4px;background:#fff;border:1.5px solid #cbd5e1;border-radius:8px;padding:5px 8px;';
+      const lbl = document.createElement('span');
+      lbl.style.cssText = 'font-weight:800;font-size:12px;color:#0f172a;';
+      lbl.textContent = (isOnline ? '🟢 ' : '⚪ ') + fname;
+      const btns = document.createElement('div');
+      btns.style.cssText = 'display:flex;gap:4px;';
+      if (isOnline) {
+        const inv = document.createElement('button');
+        inv.className = 'coop-btn blue';
+        inv.style.cssText = 'padding:4px 8px;font-size:11px;';
+        inv.textContent = '초대';
+        inv.onclick = () => {
+          const my = (nameEl.value || '').trim() || '플레이어';
+          socket.emit('invite:send', { targetName: fname, fromName: my });
+        };
+        btns.appendChild(inv);
+      }
+      const del = document.createElement('button');
+      del.className = 'coop-btn red';
+      del.style.cssText = 'padding:4px 7px;font-size:11px;';
+      del.textContent = '삭제';
+      del.onclick = () => { myFriends = myFriends.filter(x => x !== fname); saveFriends(); renderFriends(); };
+      btns.appendChild(del);
+      row.appendChild(lbl); row.appendChild(btns);
+      friendListEl.appendChild(row);
+    });
+  }
+  tabPlay.onclick = () => { playPane.style.display = 'block'; friendsPane.style.display = 'none'; tabPlay.style.background = '#0ea5e9'; tabFriends.style.background = '#64748b'; };
+  tabFriends.onclick = () => { playPane.style.display = 'none'; friendsPane.style.display = 'block'; tabFriends.style.background = '#22c55e'; tabPlay.style.background = '#64748b'; renderFriends(); };
+  document.getElementById('friendAddBtn').onclick = () => {
+    const my = (nameEl.value || '').trim() || '플레이어';
+    const target = (friendInput.value || '').trim();
+    try { localStorage.setItem('ttdr_nick', my); } catch {}
+    socket.emit('friend:request', { targetName: target, fromName: my });
+  };
+  renderFriends();
 
   function registerMyName() {
     const name = (nameEl.value || '').trim();
@@ -3214,7 +3293,9 @@ html, body {
   socket.on('room:error', msg => { statusEl.textContent = '⚠️ ' + msg; statusEl.style.color = '#b91c1c'; });
 
   socket.on('online:list', list => {
-    const others = (list || []).filter(p => p.id !== socket.id);
+    latestOnline = list || [];
+    renderFriends();
+    const others = latestOnline.filter(p => p.id !== socket.id);
     onlineBox.style.display = 'block';
     onlineList.innerHTML = '';
     if (others.length === 0) {
@@ -3254,19 +3335,52 @@ html, body {
   });
   socket.on('invite:incoming', inv => {
     pendingInvite = inv;
+    pendingMode = 'invite';
     invBannerText.textContent = '💌 ' + inv.fromName + '님이 같이 하자고 초대했어요!';
     invBanner.style.display = 'block';
+  });
+
+  socket.on('friend:sent', ({ targetName }) => {
+    statusEl.textContent = '📨 ' + targetName + '님에게 친구 요청을 보냈어요!';
+    statusEl.style.color = '#0369a1';
+  });
+  socket.on('friend:incoming', inv => {
+    pendingInvite = inv;
+    pendingMode = 'friend';
+    invBannerText.textContent = '🤝 ' + inv.fromName + '님이 친구 추가를 요청했어요!';
+    invBanner.style.display = 'block';
+  });
+  socket.on('friend:added', ({ name }) => {
+    if (name && !myFriends.some(x => x.trim().toLowerCase() === name.trim().toLowerCase())) {
+      myFriends.push(name);
+      saveFriends();
+    }
+    renderFriends();
+    statusEl.textContent = '🎉 ' + name + '님과 친구가 되었어요!';
+    statusEl.style.color = '#15803d';
+  });
+  socket.on('friend:declined', ({ by }) => {
+    statusEl.textContent = '😢 ' + by + '님이 친구 요청을 거절했어요.';
+    statusEl.style.color = '#b91c1c';
   });
 
   document.getElementById('btnInvAccept').onclick = () => {
     if (!pendingInvite) return;
     const my = (nameEl.value || '').trim() || '친구';
-    socket.emit('invite:accept', { fromId: pendingInvite.fromId, myName: my });
+    if (pendingMode === 'friend') {
+      socket.emit('friend:accept', { fromId: pendingInvite.fromId, fromName: pendingInvite.fromName, myName: my });
+    } else {
+      socket.emit('invite:accept', { fromId: pendingInvite.fromId, myName: my });
+    }
     invBanner.style.display = 'none';
     pendingInvite = null;
   };
   document.getElementById('btnInvDecline').onclick = () => {
-    if (pendingInvite) socket.emit('invite:decline', { fromId: pendingInvite.fromId });
+    if (pendingInvite) {
+      const my = (nameEl.value || '').trim() || '상대';
+      if (pendingMode === 'friend') socket.emit('friend:decline', { fromId: pendingInvite.fromId, myName: my });
+      else socket.emit('invite:decline', { fromId: pendingInvite.fromId });
+    }
     invBanner.style.display = 'none';
     pendingInvite = null;
   };
