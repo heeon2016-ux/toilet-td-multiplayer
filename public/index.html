@@ -27,6 +27,12 @@
   user-select: none;
   -webkit-user-select: none;
 }
+input, textarea, select {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  touch-action: auto !important;
+  font-size: 16px !important;
+}
 
 html, body {
   margin: 0; padding: 0;
@@ -212,7 +218,9 @@ html, body {
 .rev-cd-mask { position: absolute; inset: 0; background: rgba(9,11,18,0.52); transform-origin: bottom; transform: scaleY(0); pointer-events: none; }
 
 .overlay {
-  position: absolute; inset: 0; z-index: 40;
+  position: absolute; inset: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch; z-index: 40;
   background: rgba(12, 18, 34, 0.78);
   padding: calc(env(safe-area-inset-top, 0px) + 10px) 10px calc(env(safe-area-inset-bottom, 0px) + 12px);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
